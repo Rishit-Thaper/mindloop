@@ -1,36 +1,24 @@
-import { useMemo,useState } from 'react';
+import { useState } from 'react';
 import { Link,useParams } from 'react-router-dom';
-import { ArrowRight,ChevronRight,Flame,LockKeyhole,Play,Search,Sparkles,Zap } from 'lucide-react';
-import { categories,gameInfo,games,type GameId } from '../games/catalog';
+import { LockKeyhole,Play,Search,Zap } from 'lucide-react';
+import { categories,games } from '../games/catalog';
 import { difficultyFor,difficultyName } from '../games/engine';
 import { Bar,Empty,Header } from '../components/ui';
-import { levelFor,orderedGames } from '../state/mock';
+import { levelFor } from '../state/mock';
 import { useStore } from '../state/store';
-export function GameTile({id}:{id:GameId}){
-  const {state}=useStore(),info=gameInfo(id);
-  const locked=info.level>levelFor(state.xp)&&!state.unlockedGames.includes(id);
-  return <Link className="game-tile panel" to={'/game/'+id}>
-    <div className={'tile-art '+info.tone}><span className="tile-orbit"/><span className="tile-glyph">{info.glyph}</span>{locked&&<span className="tile-lock"><LockKeyhole size={16}/></span>}</div>
-    <div><strong>{info.name}</strong><small>{locked?'Unlock at Level '+info.level:info.category}</small></div><ChevronRight size={17}/>
-  </Link>;
-}
+import { GameRow } from '../components/GameLibrary';
 export function Explore(){
-  const {state}=useStore();
   const [query,setQuery]=useState('');
-  const [category,setCategory]=useState<string>('All');
-  const visible=games.filter(game=>(category==='All'||game.category===category)&&(game.name+' '+game.category).toLowerCase().includes(query.trim().toLowerCase()));
-  const recent=useMemo(()=>[...new Set(state.wins.slice().sort((a,b)=>b.day.localeCompare(a.day)).map(w=>w.game))].slice(0,4),[state.wins]);
-  return <div className="page">
-    <Header title="Explore" sub="Find your next favourite challenge."/>
-    <label className="search-box"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search games and categories" aria-label="Search games and categories"/>{query&&<button className="text-action" type="button" onClick={()=>setQuery('')}>Clear</button>}</label>
-    <div className="chips category-list">{['All',...categories].map(c=><button key={c} className={category===c?'active':''} onClick={()=>setCategory(c)}>{c}</button>)}</div>
-    {!query&&category==='All'&&<><Link to="/daily" className="explore-banner"><span className="icon-tile"><Sparkles size={27}/></span><span><strong>Daily Brain Workout</strong><small>3 games · bonus XP and MindCoins</small></span><ArrowRight size={21}/></Link>
-    <section className="page-section"><div className="section-head"><h2>Featured games</h2><Flame size={20}/></div><div className="tiles-grid">{(['math','visual','logic','reaction'] as GameId[]).map(id=><GameTile key={id} id={id}/>)}</div></section>
-    <section className="page-section"><h2>Recommended for you</h2><div className="tiles-grid">{orderedGames(state).slice(0,4).map(g=><GameTile key={g.id} id={g.id}/>)}</div></section>
-    <section className="page-section"><h2>Trending challenges</h2><div className="tiles-grid">{(['pattern','odd','match'] as GameId[]).map(id=><GameTile key={id} id={id}/>)}</div></section>
-    {recent.length>0&&<section className="page-section"><h2>Recently played</h2><div className="tiles-grid">{recent.map(id=><GameTile key={id} id={id}/>)}</div></section>}
-    {orderedGames(state).some(g=>g.level>1)&&<section className="page-section"><h2>Newly unlocked</h2><div className="tiles-grid">{orderedGames(state).filter(g=>g.level>1).map(g=><GameTile key={g.id} id={g.id}/>)}</div></section>}</>}
-    <section className="page-section"><h2>{category==='All'?'All games':category}</h2>{visible.length?<div className="tiles-grid">{visible.map(g=><GameTile key={g.id} id={g.id}/>)}</div>:<Empty title="No matching games" text="Try a game name or a different category." action={<button className="button soft" onClick={()=>{setQuery('');setCategory('All')}}>Clear filters</button>}/>}</section>
+  const [category,setCategory]=useState('All');
+  const visible=games.filter(game=>(category==='All'||game.category===category)&&
+    (game.name+' '+game.category).toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="page library-page">
+    <Header title="All games" back="/home"/>
+    <div className="search-box"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search games and categories" aria-label="Search games and categories"/>{query&&<button className="text-action" type="button" onClick={()=>setQuery('')}>Clear</button>}</div>
+    <div className="library-filters" role="group" aria-label="Filter the game catalog">
+      {['All',...categories].map(c=><button key={c} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}
+    </div>
+    {visible.length?<div className="library-rows">{visible.map(g=><GameRow key={g.id} id={g.id}/>)}</div>:<Empty title="No matching games" action={<button className="button soft" onClick={()=>{setQuery('');setCategory('All')}}>Clear filters</button>}/>}
   </div>;
 }
 export function GameDetails(){

@@ -1,5 +1,5 @@
 import { useEffect,useRef,useState } from 'react';
-import { Bookmark,Check,ChevronDown,Lightbulb,RotateCw,Send,SkipForward,Sparkles,Timer,TriangleAlert,Zap } from 'lucide-react';
+import { ArrowLeft,ArrowRight,Bookmark,Check,Lightbulb,RotateCw,Send,SkipForward,Sparkles,Timer,TriangleAlert,Zap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { gameInfo } from '../games/catalog';
 import { calculateScore,difficultyName,extraHintFor,hintFor,validate,type Answer,type Challenge,type Result } from '../games/engine';
@@ -8,8 +8,8 @@ import { levelFor } from '../state/mock';
 import { native,playFeedbackSound } from '../services/native';
 import { useStore } from '../state/store';
 import { Coin,shareText } from './ui';
-type Props={challenge:Challenge;mode?:Result['mode'];active?:boolean;next?:()=>void;replay?:()=>void;onComplete?:(result:Result)=>void;label?:string};
-export function GameRound({challenge:c,mode='practice',active=true,next,replay,onComplete,label}:Props){
+type Props={challenge:Challenge;mode?:Result['mode'];active?:boolean;previous?:()=>void;next?:()=>void;replay?:()=>void;onComplete?:(result:Result)=>void;label?:string};
+export function GameRound({challenge:c,mode='practice',active=true,previous,next,replay,onComplete,label}:Props){
   const {state,update,toast}=useStore();
   const info=gameInfo(c.game);
   const [attempts,setAttempts]=useState(0);
@@ -84,14 +84,14 @@ export function GameRound({challenge:c,mode='practice',active=true,next,replay,o
   return <section className={'game-round panel game-'+info.tone} aria-label={info.name}>
     <header className="game-top"><div className="game-label"><span className={'icon-tile '+info.tone}>{info.glyph}</span><span><strong>{info.name}</strong><small>{info.category} <i>·</i> {difficultyName(c.difficulty)}</small></span></div><span className="game-level">{label??('Level '+levelFor(state.xp))}</span></header>
     {result?<motion.div className="game-result" initial={{opacity:0,scale:.94}} animate={{opacity:1,scale:1}} role="status">
-      <motion.span className="result-icon" initial={{scale:.5}} animate={{scale:1}} transition={{type:'spring'}}><Check size={41} strokeWidth={3}/></motion.span>
+      <motion.span className="result-icon" initial={{scale:.55,rotate:-22}} animate={{scale:1,rotate:0}} transition={{type:'spring',damping:12,stiffness:240}}><Check size={41} strokeWidth={3}/></motion.span>
       <h2>{already?'Challenge replayed':attempts?'You got it!':'Nice work!'}</h2><p>{result.score} points · {Math.max(.1,result.elapsed/1000).toFixed(1)}s</p>
       {!already&&<div className="earnings"><span><Zap size={16} fill="currentColor"/> +{result.xp} XP</span>{result.coins>0&&<span><Coin/> +{result.coins} MindCoins</span>}</div>}
-      <div className="result-actions">{next&&<button className="button primary" onClick={next}>Next challenge <ChevronDown size={16}/></button>}{replay&&<button className="button soft" onClick={replay}><RotateCw size={15}/> Replay</button>}</div>
+      <div className="result-actions">{next&&<button className="button primary" onClick={next}>Next challenge <ArrowRight size={16}/></button>}{replay&&<button className="button soft" onClick={replay}><RotateCw size={15}/> Replay</button>}</div>
     </motion.div>:<div className="game-body">
       <span className="game-prompt">{c.prompt}</span>
       {c.options&&<>
-        <div className={'question '+(c.game==='logic'||c.game==='advanced'||c.game==='word'||c.game==='trivia'?'question-sentence':'')+(c.game==='pattern'?' question-sequence':'')} style={c.ink?{color:c.ink}:undefined}>{c.display}</div>
+        <motion.div initial={{opacity:.5,scale:.97}} animate={{opacity:active?1:.6,scale:active?1:.97}} transition={{duration:.2}} className={'question '+(c.game==='logic'||c.game==='advanced'||c.game==='word'||c.game==='trivia'?'question-sentence':'')+(c.game==='pattern'?' question-sequence':'')} style={c.ink?{color:c.ink}:undefined}>{c.display}</motion.div>
         <div className="answer-grid">{c.options.map(option=><button key={option} onClick={()=>submit(option)} disabled={!active} className="answer">{option}</button>)}</div>
       </>}
       {c.game==='visual'&&<><p className="game-instruction">{reveal?'Get a good look…':'Tap the tiles you saw light up.'}</p><div className="tile-grid" style={{gridTemplateColumns:'repeat('+c.columns+',1fr)'}}>{c.tiles?.map((_,i)=><button className={'tile '+((reveal?(c.answer as number[]).includes(i):selected.includes(i))?'selected':'')} key={i} aria-label={'Tile '+(i+1)} aria-pressed={reveal?(c.answer as number[]).includes(i):selected.includes(i)} disabled={reveal||!active} onClick={()=>choose(i)}/>)}</div>{!reveal&&<button className="button primary" disabled={!selected.length} onClick={()=>submit(selected)}>Check pattern</button>}</>}
@@ -100,13 +100,14 @@ export function GameRound({challenge:c,mode='practice',active=true,next,replay,o
       {c.game==='match'&&<><p className="game-instruction">{pairs.length/2} / {Number(c.answer)} pairs found</p><div className="tile-grid match-grid" style={{gridTemplateColumns:'repeat('+c.columns+',1fr)'}}>{c.tiles?.map((symbol,i)=>{const visible=pairs.includes(i)||open.includes(i);return <button className={'tile '+(visible?'flipped':'')+(pairs.includes(i)?' selected':'')} key={i} disabled={pairs.includes(i)||!active} aria-label={'Card '+(i+1)+(visible?' '+symbol:' hidden')} onClick={()=>turn(i)}>{visible?symbol:'?'}</button>})}</div></>}
       {c.game==='reaction'&&<button className={'reaction-pad '+reaction} disabled={!active} onClick={tapReaction}><Timer size={34}/>{reaction==='idle'?'Start round':reaction==='wait'?'Wait…':'Tap now!'}</button>}
       {memory&&!reveal&&attempts>0&&<button className="text-action" onClick={()=>{setFeedback('');setSelected([]);setDigits('');setReveal(true)}}>Study again</button>}
-      <div className="game-message" aria-live="polite">{feedback&&<span className="error-text"><TriangleAlert size={15}/> {feedback}</span>}{!feedback&&hint>0&&<span><Lightbulb size={15}/> {hint===1?hintFor(c):extraHintFor(c)}</span>}</div>
+      <motion.div className="game-message" aria-live="polite" animate={feedback?{x:[0,-4,4,-2,0]}:{x:0}} transition={{duration:.24}}>{feedback&&<span className="error-text"><TriangleAlert size={15}/> {feedback}</span>}{!feedback&&hint>0&&<span><Lightbulb size={15}/> {hint===1?hintFor(c):extraHintFor(c)}</span>}</motion.div>
     </div>}
     <footer className="game-tools">
+      {previous&&<button onClick={previous} disabled={!active} aria-label="Previous challenge"><ArrowLeft size={17}/><small>Back</small></button>}
       <button disabled={Boolean(result)||!active||hint===2||hint===1&&(mode!=='practice'||!state.inventory.hint)} onClick={()=>{setFeedback('');if(hint===0){setHint(1);return}if(mode==='practice'&&state.inventory.hint){update(s=>useItem(s,'hint'));setHint(2)}}} aria-label={hint===0?'Reveal hint':'Use purchased hint'}><Lightbulb size={20}/><small>{hint===1&&mode==='practice'&&state.inventory.hint?'Extra hint':'Hint'}</small></button>
       <button onClick={()=>update(s=>({...s,savedChallenges:saved?s.savedChallenges.filter(x=>x.id!==c.id):[c,...s.savedChallenges]}))} disabled={!active} aria-pressed={saved} aria-label={saved?'Unsave challenge':'Save challenge'}><Bookmark size={19} fill={saved?'currentColor':'none'}/><small>{saved?'Saved':'Save'}</small></button>
       <button disabled={!active} onClick={()=>void shareText(info.name+' on MindLoop',toast,window.location.origin+'/#/play?game='+c.game+'&seed='+encodeURIComponent(c.id.slice(0,c.id.lastIndexOf(':')))+'&difficulty='+c.difficulty)} aria-label="Share challenge"><Send size={19}/><small>Share</small></button>
-      {next?<button onClick={next} disabled={!active} aria-label={result?'Next challenge':'Skip challenge'}><SkipForward size={19}/><small>{result?'Next':'Skip'}</small></button>:<span className="game-tool-static"><Sparkles size={18}/><small>{mode==='daily'?'Daily':mode==='duel'?'Duel':mode==='boss'?'Boss':'Practice'}</small></span>}
+      {next&&!result?<button onClick={next} disabled={!active} aria-label="Skip challenge"><SkipForward size={19}/><small>Skip</small></button>:mode!=='practice'&&<span className="game-tool-static"><Sparkles size={18}/><small>{mode==='daily'?'Daily':mode==='duel'?'Duel':mode==='boss'?'Boss':'Practice'}</small></span>}
     </footer>
   </section>;
 }

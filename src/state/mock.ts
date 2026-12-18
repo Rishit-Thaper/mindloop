@@ -1,5 +1,5 @@
 import { games } from '../games/catalog.ts';
-import type { GameId } from '../games/catalog.ts';
+import type { Category, GameId } from '../games/catalog.ts';
 import type { Result } from '../games/engine.ts';
 import { dayKey,shiftDay } from '../utils/date.ts';
 import type { Notice, Post, Profile, State } from './types.ts';
@@ -28,7 +28,7 @@ const demoNotices: Notice[] = [
   {id:'n4',type:'Followers',person:'zoe',text:'Zoe Park followed you.',time:'Yesterday',route:'/user/zoe',read:true},
   {id:'n5',type:'Streak reminders',text:'Keep your 7-day streak going with three challenges.',time:'Yesterday',route:'/streak',read:true},
   {id:'n6',type:'Rewards',text:'Your Level 8 reward added 50 MindCoins.',time:'Yesterday',route:'/progress',read:true},
-  {id:'n7',type:'Shop',text:'A new Prism avatar background is available.',time:'2 days ago',route:'/shop',read:true},
+  {id:'n7',type:'Shop',text:'A new Orbit avatar border is available.',time:'2 days ago',route:'/shop',read:true},
 ];
 export const apps=['Instagram','YouTube','Snapchat','Facebook','Other apps'];
 export const goals=['Reduce social media usage','Improve memory','Practise logical reasoning','Improve focus','Learn new things','Have fun'];
@@ -46,8 +46,8 @@ export const shopItems = [
   {id:'hint',name:'Extra hint',price:15,description:'Reveal a clue in a game.',icon:'bulb',tone:'gold'},
   {id:'game',name:'Game unlock',price:200,description:'Unlock Word Link for practice.',icon:'puzzle',tone:'mint'},
   {id:'bonus',name:'Bonus challenge',price:150,description:'Access a harder Logic Lab challenge.',icon:'zap',tone:'violet'},
-  {id:'profile',name:'Lilac profile theme',price:75,description:'Give your profile a lilac cover.',icon:'palette',tone:'violet'},
-  {id:'avatar',name:'Prism avatar background',price:90,description:'Add a bright border to your avatar.',icon:'user',tone:'rose'},
+  {id:'profile',name:'Studio profile theme',price:75,description:'Give your profile a patterned cover.',icon:'palette',tone:'violet'},
+  {id:'avatar',name:'Orbit avatar border',price:90,description:'Add a double ring to your avatar.',icon:'user',tone:'rose'},
   {id:'card',name:'Midnight card theme',price:125,description:'Give new achievement posts a midnight palette.',icon:'image',tone:'blue'},
 ] as const;
 export type ItemId = typeof shopItems[number]['id'];
@@ -56,7 +56,7 @@ export function initialState(profile=demoProfile, demo=true): State {
   const choices:GameId[]=['math','visual','pattern','color','recall','odd','match','logic','reaction'];
   const wins:Result[]=demo?Array.from({length:36},(_,i)=>({id:'demo'+i,game:choices[i%choices.length],difficulty:i%3===0?2:1,day:shiftDay(today,-1-Math.floor(i/4)),score:85+i%9*12,tries:i%4===0?2:1,elapsed:2200+i%13*760,xp:20,coins:5,mode:'practice',fingerprint:''})):[];
   return {
-    profile,onboarding:null,preferences:{theme:'system',sound:false,haptics:true,reduced:false,privateProfile:false,monitor:false,apps:['Instagram','YouTube'],start:'08:00',end:'22:00',frequency:'Every 30 minutes',snooze:0,bypass:true,breathing:true,goal:45,notifications:Object.fromEntries(notificationKinds.map(k=>[k,true]))},
+    profile,onboarding:null,preferences:{themeVersion:1,theme:'dark',sound:false,haptics:true,reduced:false,privateProfile:false,monitor:false,apps:['Instagram','YouTube'],start:'08:00',end:'22:00',frequency:'Every 30 minutes',snooze:0,bypass:true,breathing:true,goal:45,notifications:Object.fromEntries(notificationKinds.map(k=>[k,true]))},
     xp:demo?1740:0,coins:demo?340:0,wins,claims:demo?['streak:7'] : [],daily:demo?Object.fromEntries([1,2,4,5,7].map((offset,i)=>[shiftDay(today,-offset),{score:310+i*25,accuracy:75+i*5,elapsed:21000+i*2500,xp:125,coins:40,streak:7-offset+1}])):{}, protectedDays:[],
     streakDays:demo?Array.from({length:7},(_,i)=>shiftDay(today,-1-i)):[],
     transactions:demo?[{id:'seed1',label:'Level 8 reward',amount:50,date:shiftDay(today,-1)},{id:'seed2',label:'7-day streak',amount:100,date:shiftDay(today,-1)},{id:'seed3',label:'Daily workout',amount:25,date:shiftDay(today,-2)},{id:'seed4',label:'Extra hints',amount:-30,date:shiftDay(today,-3)},{id:'seed5',label:'Earlier activity',amount:195,date:shiftDay(today,-4)}]:[],
@@ -65,8 +65,13 @@ export function initialState(profile=demoProfile, demo=true): State {
     decisions:demo?Array.from({length:12},(_,i)=>({app:apps[i%3],action:i%5?'play':'continue',at:Date.now()-i*43_200_000})):[]
   };
 }
+export function favoriteCategories(state: State): Category[] {
+  return state.favoriteCategories ?? (state.onboarding?.categories.length
+    ? state.onboarding.categories
+    : ['Mathematics', 'Memory', 'Logic']);
+}
 export function orderedGames(state:State) {
-  const preferred=state.onboarding?.categories ?? [];
+  const preferred=state.favoriteCategories ?? state.onboarding?.categories ?? [];
   return [...games].filter(g=>g.level<=levelFor(state.xp)||state.unlockedGames.includes(g.id))
     .sort((a,b)=>Number(preferred.includes(b.category))-Number(preferred.includes(a.category)));
 }

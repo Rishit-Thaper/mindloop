@@ -6,9 +6,11 @@ import { Layout } from './layouts/AppLayout';
 import { Empty,Header } from './components/ui';
 import { StateProvider,useStore } from './state/store';
 import { repository } from './services/repository';
+import { Home } from './pages/Home';
 import { Feed } from './pages/Feed';
 import { Play } from './pages/Play';
 import './styles.css';
+import './monochrome.css';
 function page<T>(load:()=>Promise<T>,name:keyof T){
   return lazy(async()=>({default:(await load())[name] as ComponentType}));
 }
@@ -55,11 +57,11 @@ function App(){
   return <MotionConfig reducedMotion={state.preferences.reduced?'always':'user'}>
     {splash&&<div className="splash" aria-label="Loading MindLoop"><motion.div initial={{scale:.72,rotate:-17,opacity:0}} animate={{scale:1,rotate:0,opacity:1}} transition={{type:'spring',stiffness:170,damping:15}}><img src="/mindloop.svg" alt="" width="76" height="76"/><h1>MindLoop</h1><p>Make every scroll count.</p></motion.div></div>}
     <div inert={splash}><Suspense fallback={<div className="route-loading" role="status"><span className="spinner"/> Loading MindLoop…</div>}><Routes>
-      <Route path="/" element={<Navigate to={repository.session()==='signed-out'?'/welcome':'/feed'} replace/>}/>
+      <Route path="/" element={<Navigate to={repository.session()==='signed-out'?'/welcome':'/home'} replace/>}/>
       <Route path="/welcome" element={<Auth key="welcome"/>}/><Route path="/welcome/:mode" element={<Auth/>}/>
       <Route path="/onboarding" element={<OnboardingPage/>}/>
       <Route element={<Layout/>}>
-        <Route path="/feed" element={<Feed/>}/><Route path="/explore" element={<Explore/>}/>
+        <Route path="/home" element={<Home/>}/><Route path="/feed" element={<Feed/>}/><Route path="/explore" element={<Explore/>}/>
         <Route path="/game/:id" element={<GameDetails/>}/><Route path="/play" element={<Play/>}/>
         <Route path="/daily" element={<Daily/>}/><Route path="/daily/play" element={<DailyPlay/>}/><Route path="/daily/results" element={<DailyResults/>}/>
         <Route path="/progress" element={<Progress/>}/><Route path="/boss" element={<Boss/>}/><Route path="/streak" element={<Streak/>}/><Route path="/shop" element={<Shop/>}/>

@@ -13,11 +13,11 @@ npm run dev
 
 Open the URL printed by Vite. `npm run build` type-checks and creates the production site in `dist/`. `npm test` runs the game and state tests.
 
-The root opens a populated demo so the feed, practice history, notifications, inventory, progression, and social screens are immediately available. Open **Profile → Create your own profile** to try the full welcome and onboarding flow. The demo login is `alex@mindloop.demo` with password `mindloop`. Use fictional details for a new account. Guest mode gets its own progress on the device.
+Home opens a populated demo game library. Use the category filters to play what interests you, and the filter settings to change which games appear. Achievements and friend activity live in the separate Feed tab. The default theme is black and white. Open **Profile → Create your own profile** to try the full welcome and onboarding flow. The demo login is `alex@mindloop.demo` with password `mindloop`. Use fictional details for a new account. Guest mode gets its own progress on the device.
 
 ## Play and progression
 
-Swipe vertically, use the mouse wheel, or use the arrow controls to move between games. The core feed has eight procedural games plus reaction speed, vocabulary, and general knowledge. The daily workout uses a fixed set of three seeded games for the local date. XP increases levels, game difficulty advances with completions in the same game, and MindCoins are spent independently in the shop.
+Swipe vertically, use the mouse wheel, or focus the game feed and use the up and down keys. The footer also offers Back and Skip controls. The core feed has eight procedural games plus reaction speed, vocabulary, and general knowledge. The daily workout uses a fixed set of three seeded games for the local date. XP increases levels, game difficulty advances with completions in the same game, and MindCoins are spent independently in the shop.
 
 A streak day is earned by completing the daily workout or three eligible rounds. A purchased shield can protect an eligible gap on the immediately preceding day. Extra paid hints are usable in practice. Challenge, daily, level, streak, and duel rewards use distinct receipt keys. Replay preserves the original rewarded result and never grants the same challenge reward twice.
 

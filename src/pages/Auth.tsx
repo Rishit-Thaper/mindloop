@@ -25,7 +25,7 @@ export function Auth(){
   const [code,setCode]=useState('');
   const form=mode==='login'||mode==='signup'||mode==='forgot';
   const title=mode==='signup'?'Create your account':mode==='login'?'Welcome back':mode==='forgot'?'Reset your password':'Make every scroll count.';
-  const move=(id:string,signUp:boolean)=>{select(id);navigate(signUp?'/onboarding':'/feed',{replace:true})};
+  const move=(id:string,signUp:boolean)=>{select(id);navigate(signUp?'/onboarding':'/home',{replace:true})};
   async function submit(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
     setError('');
@@ -122,7 +122,7 @@ export function OnboardingPage(){
     setPending(true);setIssue('');
     try{
       const permission=choice.monitor&&await native.requestMonitoringPermission();
-      update(s=>({...s,onboarding:{...choice,monitor:permission,categories:choice.categories.length?choice.categories:recommended[choice.goal]??[]},preferences:{...s.preferences,monitor:permission,apps:choice.apps,goal:{'Less than 30 minutes':20,'30–60 minutes':30,'1–2 hours':45,'2–4 hours':60,'More than 4 hours':90}[choice.scrolling]??45}}));
+      update(s=>({...s,favoriteCategories:undefined,onboarding:{...choice,monitor:permission,categories:choice.categories.length?choice.categories:recommended[choice.goal]??[]},preferences:{...s.preferences,monitor:permission,apps:choice.apps,goal:{'Less than 30 minutes':20,'30–60 minutes':30,'1–2 hours':45,'2–4 hours':60,'More than 4 hours':90}[choice.scrolling]??45}}));
       toast('Your first game feed is ready');navigate('/play',{replace:true});
     }catch{setIssue('Permission preview could not start. Try again or choose Maybe later.')}
     finally{setPending(false)}

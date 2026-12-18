@@ -1,6 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { Link,useLocation,useSearchParams } from 'react-router-dom';
-import { ArrowDown,ArrowUp,ChevronDown,ChevronUp,Gamepad2,Sparkles } from 'lucide-react';
+import { useLocation,useSearchParams } from 'react-router-dom';
 import { GameRound } from '../components/GameRound';
 import { generate,nextUnique,difficultyFor,fingerprint,type Challenge,type Difficulty } from '../games/engine';
 import { games,type GameId } from '../games/catalog';
@@ -68,7 +67,7 @@ function GameFeed({initialGame,seed,difficulty,saved}:{initialGame:GameId|null;s
     return ()=>container.removeEventListener('wheel',handleWheel);
   },[go]);
   return <div className="play-layout">
-    <div className="play-header"><div><Gamepad2 size={20}/><h1>Play</h1></div><Link to="/daily" className="button subtle compact"><Sparkles size={15}/> Daily</Link></div>
+    <div className="play-header"><h1>Play</h1><span>Swipe to change games</span></div>
     <div className="play-stage">
       <div className="play-viewport" ref={viewport} aria-label="Swipe between challenges" tabIndex={0} onTouchStart={e=>{
         touch.current=null;
@@ -87,12 +86,11 @@ function GameFeed({initialGame,seed,difficulty,saved}:{initialGame:GameId|null;s
         requestAnimationFrame(()=>{if(viewport.current)setIndex(Math.round(viewport.current.scrollTop/viewport.current.clientHeight));pending.current=false});
       }}>
         {list.map((challenge,i)=><div className="snap-game" key={challenge.id} inert={i!==index}>
-          <GameRound challenge={challenge} key={replays[challenge.id]??0} active={i===index} next={()=>scroll(1)} replay={()=>setReplays(r=>({...r,[challenge.id]:(r[challenge.id]??0)+1}))}/>
+          <GameRound challenge={challenge} key={replays[challenge.id]??0} active={i===index} previous={i>0?()=>scroll(-1):undefined} next={()=>scroll(1)} replay={()=>setReplays(r=>({...r,[challenge.id]:(r[challenge.id]??0)+1}))}/>
         </div>)}
       </div>
-      <div className="play-arrows"><button className="icon-button" aria-label="Previous challenge" disabled={index===0} onClick={()=>scroll(-1)}><ChevronUp size={22}/></button><button className="icon-button" aria-label="Next challenge" onClick={()=>scroll(1)}><ChevronDown size={22}/></button></div>
     </div>
-    <div className="play-foot"><span><ArrowUp size={13}/> Swipe for the next challenge</span><span>{index+1} <ArrowDown size={13}/></span></div>
+    <span className="sr-only play-position" role="status">Round {index+1}</span>
   </div>;
 }
 export function Play(){

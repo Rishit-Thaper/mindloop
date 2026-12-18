@@ -29,7 +29,7 @@ export function Notifications(){
   const {state,update}=useStore();
   const [filter,setFilter]=useState('All');
   const visible=state.notices.filter(n=>filter==='All'||!n.read);
-  return <div className="page narrow"><Header title="Notifications" back="/feed" actions={<Link className="button soft compact" to="/notifications/preferences">Preferences</Link>}/>
+  return <div className="page narrow"><Header title="Notifications" back="/home" actions={<Link className="button soft compact" to="/notifications/preferences">Preferences</Link>}/>
     <div className="section-head"><div className="seg-tabs">{['All','Unread'].map(t=><button key={t} className={filter===t?'active':''} onClick={()=>setFilter(t)}>{t}</button>)}</div><button className="text-action" disabled={state.notices.every(n=>n.read)} onClick={()=>update(s=>({...s,notices:s.notices.map(n=>({...n,read:true}))}))}>Mark all as read</button></div>
     {visible.length?<section className="panel block notifications-list">{visible.map(n=>{const person=people.find(p=>p.id===n.person);return <Link to={n.route} className={'data-row '+(n.read?'':'notification-unread')} key={n.id} onClick={()=>update(s=>({...s,notices:s.notices.map(row=>row.id===n.id?{...row,read:true}:row)}))}>{person?<Avatar src={person.avatar} name={person.name}/>:<span className="icon-tile mint"><Bell size={20}/></span>}<span><strong>{n.text}</strong><small>{n.type} · {n.time}</small></span>{!n.read&&<i className="unread-dot" aria-label="Unread"/>}</Link>})}</section>:<Empty title={filter==='Unread'?'You’re all caught up':'No notifications yet'} text="New milestones and rewards will appear here."/>}
   </div>;

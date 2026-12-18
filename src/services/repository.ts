@@ -15,7 +15,12 @@ function write(key:string,value:unknown) {
   try {localStorage.setItem(prefix+key,JSON.stringify(value))} catch {window.dispatchEvent(new Event('mindloop-storage-error'))}
 }
 export const repository:StateRepository={
-  load:id=>read<State|null>('state.'+id,null),
+  load:id=>{
+    const state=read<State|null>('state.'+id,null);
+    if(!state||state.preferences.themeVersion)return state;
+    const theme=state.preferences.theme==='system'?'dark':state.preferences.theme;
+    return {...state,preferences:{...state.preferences,theme,themeVersion:1}};
+  },
   save:(id,s)=>write('state.'+id,s),
   session:()=>read('session','demo'),
   select:id=>write('session',id),

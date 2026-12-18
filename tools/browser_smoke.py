@@ -82,8 +82,26 @@ def main():
         page.set_default_timeout(9000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        route(page, "/feed")
-        expect(page.get_by_role("heading", name="Your Feed")).to_be_visible()
+        route(page, "/home")
+        expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        expect(page.locator(".post")).to_have_count(0)
+        page.get_by_role("button", name="Memory", exact=True).click()
+        expect(page.get_by_role("link", name="Play Visual Memory", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name="Play Mental Maths", exact=True)).to_have_count(0)
+        page.get_by_role("button", name="Choose game categories").click()
+        choices = page.get_by_role("dialog", name="Choose your categories")
+        choices.get_by_role("button", name="Mathematics", exact=True).click()
+        choices.get_by_role("button", name="Logic", exact=True).click()
+        choices.get_by_role("button", name="Save categories").click()
+        page.reload()
+        expect(page.get_by_role("group", name="Filter your games").get_by_role("button", name="Mathematics", exact=True)).to_have_count(0)
+        expect(page.get_by_role("group", name="Filter your games").get_by_role("button", name="Memory", exact=True)).to_be_visible()
+        page.screenshot(path=str(OUTPUT / "mono-home-390.png"))
+        page.get_by_role("navigation", name="Mobile navigation").get_by_role("link", name="Feed", exact=True).click()
+        expect(page.get_by_role("heading", name="Feed")).to_be_visible()
+        expect(page.locator(".post").first).to_be_visible()
+        expect(page.get_by_role("heading", name="Your games")).to_have_count(0)
         page.screenshot(path=str(OUTPUT / "feed-390.png"))
         assert_width(page)
 
@@ -108,7 +126,8 @@ def main():
             puzzle = engine(page, "engine.generate(input, 1, 'qa-suite')", game)
             box = active_game(page)
             if game == "math":
-                page.screenshot(path=str(OUTPUT / "play-390.png"))
+                page.screenshot(path=str(OUTPUT / "mono-play-390.png"))
+                expect(page.locator(".play-arrows")).to_have_count(0)
                 box.get_by_role("button", name="Reveal hint").click()
                 expect(box.get_by_text(puzzle["hint"])).to_be_visible()
                 box.get_by_role("button", name="Save challenge").click()
@@ -158,10 +177,10 @@ def main():
         route(page, "/streak")
         expect(page.get_by_role("heading", name="1-day streak")).to_be_visible()
         route(page, "/shop")
-        page.locator(".shop-item").filter(has_text="Lilac profile theme").get_by_role("button").click()
+        page.locator(".shop-item").filter(has_text="Studio profile theme").get_by_role("button").click()
         page.get_by_role("button", name="Confirm purchase").click()
         page.get_by_role("button", name="Inventory", exact=True).click()
-        page.locator(".shop-item").filter(has_text="Lilac profile theme").get_by_role("button", name="Activate", exact=True).click()
+        page.locator(".shop-item").filter(has_text="Studio profile theme").get_by_role("button", name="Activate", exact=True).click()
         assert persisted(page)["coins"] == 65
         assert "profile" in persisted(page)["activeRewards"]
         route(page, "/profile/edit")
@@ -179,10 +198,10 @@ def main():
         page.get_by_role("button", name="Play a quick challenge").click()
         expect(page.get_by_role("heading", name="Play", exact=True)).to_be_visible()
         assert persisted(page)["decisions"][0]["action"] == "play"
-        page.get_by_role("button", name="Next challenge", exact=True).click()
-        expect(page.locator(".play-foot")).to_contain_text("2")
-        page.get_by_role("button", name="Previous challenge").click()
-        expect(page.locator(".play-foot")).to_contain_text("1")
+        active_game(page).get_by_role("button", name="Skip challenge", exact=True).click()
+        expect(page.locator(".play-position")).to_contain_text("2")
+        active_game(page).get_by_role("button", name="Previous challenge", exact=True).click()
+        expect(page.locator(".play-position")).to_contain_text("1")
         route(page, "/play?game=math&seed=touch")
         expect(page.get_by_text("Mental Maths", exact=True).first).to_be_visible()
         cdp = page.context.new_cdp_session(page)
@@ -190,7 +209,7 @@ def main():
         for y in range(615, 130, -25):
             cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 130, "y": y}]})
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        expect(page.locator(".play-foot")).to_contain_text("2")
+        expect(page.locator(".play-position")).to_contain_text("2")
         expect(active_game(page).get_by_text("Visual Memory", exact=True)).to_be_visible()
 
         route(page, "/multiplayer")
@@ -218,7 +237,7 @@ def main():
         page.get_by_label("Email").fill("riley@example.test")
         page.get_by_label("Password").fill("sample-pass123")
         page.get_by_role("button", name="Log in", exact=True).click()
-        expect(page.get_by_role("heading", name="Your Feed")).to_be_visible()
+        expect(page.get_by_role("heading", name="Your games")).to_be_visible()
         assert persisted(page)["coins"] == 85
 
         desktop = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -230,7 +249,7 @@ def main():
         desktop.screenshot(path=str(OUTPUT / "play-1440.png"))
         desktop.locator(".play-viewport").hover()
         desktop.mouse.wheel(0, 620)
-        expect(desktop.locator(".play-foot")).to_contain_text("2")
+        expect(desktop.locator(".play-position")).to_contain_text("2")
         assert_width(desktop)
         route(desktop, "/notifications")
         desktop.get_by_role("button", name="Mark all as read").click()
@@ -238,7 +257,7 @@ def main():
         expect(desktop.get_by_role("heading", name="You’re all caught up")).to_be_visible()
         for width, height in ((320, 640), (768, 1024), (1024, 768)):
             desktop.set_viewport_size({"width": width, "height": height})
-            for path in ("/feed", "/daily", "/leaderboard", "/play", "/shop", "/profile"):
+            for path in ("/home", "/feed", "/daily", "/leaderboard", "/play", "/shop", "/profile"):
                 route(desktop, path)
                 expect(desktop.locator("h1")).to_be_visible()
                 assert_width(desktop)

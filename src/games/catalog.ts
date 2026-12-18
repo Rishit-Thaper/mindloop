@@ -5,7 +5,7 @@ export const games = [
   {id:'visual', name:'Visual Memory', category:'Memory', tone:'violet', glyph:'▦', description:'Study a pattern of lit tiles and recreate it from memory.', level:1},
   {id:'pattern', name:'Pattern Recognition', category:'Logic', tone:'blue', glyph:'◈', description:'Work out the rule that connects a sequence.', level:1},
   {id:'color', name:'Colour Focus', category:'Attention', tone:'rose', glyph:'✿', description:'Identify the ink colour while tuning out the word.', level:1},
-  {id:'recall', name:'Number Recall', category:'Memory', tone:'gold', glyph:'⑦', description:'Keep a growing string of digits in mind.', level:1},
+  {id:'recall', name:'Number Recall', category:'Memory', tone:'gold', glyph:'7', description:'Keep a growing string of digits in mind.', level:1},
   {id:'odd', name:'Find the Odd One', category:'Visual perception', tone:'violet', glyph:'⬡', description:'Spot the one symbol that breaks the pattern.', level:1},
   {id:'match', name:'Memory Match', category:'Memory', tone:'rose', glyph:'♢', description:'Flip cards and remember where each matching pair lives.', level:1},
   {id:'logic', name:'Logical Reasoning', category:'Logic', tone:'gold', glyph:'✦', description:'Use the clues to deduce the one answer that fits.', level:1},
