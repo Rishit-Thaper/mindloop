@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Flame, Search, SlidersHorizontal, Zap } from 'lucide-react';
+import { ChevronRight, Flame, SlidersHorizontal, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DailyBanner } from '../components/DailyBanner';
 import { GameCard } from '../components/GameLibrary';
@@ -34,7 +34,6 @@ export function Home() {
       <header className="library-heading">
         <h1>Your games</h1>
         <div className="library-actions">
-          <Link to="/explore" className="icon-button" aria-label="Search all games"><Search size={21} /></Link>
           <button className="icon-button" aria-label="Choose game categories" onClick={() => setDraft([...picks])}><SlidersHorizontal size={20} /></button>
         </div>
       </header>
