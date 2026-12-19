@@ -2,6 +2,7 @@ import { calculateScore, dailyChallenges, fingerprint, validate, type Answer, ty
 import { gameInfo } from '../games/catalog.ts';
 import { dayKey, shiftDay } from '../utils/date.ts';
 import { levelFor, shopItems, type ItemId } from './mock.ts';
+import { accessFor } from './access.ts';
 import type { State } from './types.ts';
 export const streakMilestones=[3,7,14,30,60,100,365];
 export function currentStreak(s:State,today=dayKey()) {
@@ -44,6 +45,7 @@ function applyLevel(s:State,old:number,day:string) {
   return levelFor(next.xp)>=5?unlock(next,'level'):next;
 }
 export function recordCompletion(s:State,c:Challenge,answer:Answer,tries:number,elapsed:number,mode:Result['mode'],day=dayKey()): {state:State;result?:Result;duplicate?:boolean} {
+  if(accessFor(s.profile.id)!=='member') return {state:s};
   if(!validate(c,answer)) return {state:s};
   const previous=s.wins.find(w=>w.id===c.id);
   if(previous) return {state:s,result:previous,duplicate:true};

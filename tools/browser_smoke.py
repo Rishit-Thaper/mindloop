@@ -72,8 +72,64 @@ def assert_width(page):
     assert page.locator("body").evaluate("e => e.scrollWidth === innerWidth")
 
 
+def seed_demo_session(page):
+    page.add_init_script("""
+        if (!localStorage.getItem('mindloop.v1.session')) {
+            localStorage.setItem('mindloop.v1.session', JSON.stringify('demo'));
+        }
+    """)
+
+
+def check_guest_access(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    route(page, "/daily")
+    expect(page.get_by_role("heading", name="Make every scroll count.")).to_be_visible()
+    expect(page.get_by_role("button")).to_have_count(2)
+    expect(page.get_by_role("button", name="Continue with Google", exact=True)).to_be_visible()
+    route(page, "/welcome/login")
+    expect(page.get_by_role("button", name="Continue as guest", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Continue as guest", exact=True).tap()
+    expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+    nav = page.get_by_role("navigation", name="Mobile navigation")
+    expect(nav.get_by_role("link")).to_have_count(2)
+    expect(nav.get_by_role("link", name="Home", exact=True)).to_be_visible()
+    expect(nav.get_by_role("link", name="Play", exact=True)).to_be_visible()
+    expect(page.locator(".home-stats, .daily-banner")).to_have_count(0)
+    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    for path in ("/daily", "/daily/play", "/daily/results", "/multiplayer", "/leaderboard",
+                 "/feed", "/profile", "/profile/edit", "/streak", "/shop", "/notifications", "/boss", "/onboarding"):
+        route(page, path)
+        expect(page).to_have_url(f"{URL}/#/home")
+        expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+
+    route(page, "/category/memory")
+    expect(page.get_by_role("heading", name="Memory", exact=True, level=1)).to_be_visible()
+    route(page, "/game/word")
+    expect(page.get_by_role("link", name="Play now", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Game progression")).to_have_count(0)
+
+    storage_key = "mindloop.v1.state.guest"
+    before = page.evaluate("key => localStorage.getItem(key)", storage_key)
+    for seed in ("guest-1", "guest-2", "guest-3"):
+        route(page, f"/play?game=math&seed={seed}")
+        box = active_game(page)
+        expect(box.get_by_text("Practice", exact=True)).to_be_visible()
+        expect(box.get_by_role("button", name="Save challenge")).to_have_count(0)
+        expect(box.get_by_role("button", name="Share challenge")).to_have_count(0)
+        left, symbol, right = box.locator(".question").inner_text().split()
+        answer = {"+": operator.add, "−": operator.sub}[symbol](int(left), int(right))
+        box.get_by_role("button", name=str(answer), exact=True).tap()
+        expect(box.get_by_text("Nice work!", exact=True)).to_be_visible()
+        expect(box.locator(".earnings")).to_have_count(0)
+    assert page.evaluate("key => localStorage.getItem(key)", storage_key) == before
+    assert_width(page)
+    page.close()
+    print("Guest limits, direct links, and reward-free practice passed")
+
+
 def check_navigation_and_google(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    seed_demo_session(page)
     route(page, "/home")
     expect(page.get_by_role("heading", name="Your games")).to_be_visible()
     nav = page.get_by_role("navigation", name="Mobile navigation")
@@ -134,11 +190,13 @@ def main():
             executable_path=os.environ.get("MINDLOOP_CHROMIUM", "/usr/bin/chromium"),
             args=["--no-sandbox"],
         )
+        check_guest_access(browser)
         check_navigation_and_google(browser)
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page.set_default_timeout(9000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        seed_demo_session(page)
         route(page, "/home")
         expect(page.get_by_role("heading", name="Your games")).to_be_visible()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -181,11 +239,10 @@ def main():
         page.screenshot(path=str(OUTPUT / "feed-390.png"))
         assert_width(page)
 
-        route(page, "/welcome/signup")
-        page.get_by_label("Display name").fill("Riley Case")
-        page.get_by_label("Email").fill("riley@example.test")
-        page.get_by_label("Password").fill("sample-pass123")
-        page.get_by_role("button", name="Create account", exact=True).click()
+        route(page, "/welcome")
+        page.get_by_role("button", name="Continue with Google", exact=True).tap()
+        page.get_by_role("textbox", name="Username").fill("riley")
+        page.get_by_role("button", name="Continue", exact=True).tap()
         onboarding = [
             "Improve memory", "30–60 minutes", "Memory", "5 minutes", "Instagram",
             "Enable simulated permission",
@@ -276,6 +333,10 @@ def main():
         assert persisted(page)["decisions"][0]["action"] == "play"
         active_game(page).get_by_role("button", name="Skip challenge", exact=True).click()
         expect(page.locator(".play-position")).to_contain_text("2")
+        page.wait_for_function("""() => {
+            const view = document.querySelector('.play-viewport');
+            return view && Math.abs(view.scrollTop - view.children[1].offsetTop) < 2;
+        }""")
         active_game(page).get_by_role("button", name="Previous challenge", exact=True).click()
         expect(page.locator(".play-position")).to_contain_text("1")
         route(page, "/play?game=math&seed=touch")
@@ -309,15 +370,13 @@ def main():
         route(page, "/settings")
         page.get_by_role("button", name="Log out", exact=True).click()
         page.get_by_role("dialog").get_by_role("button", name="Log out", exact=True).click()
-        page.get_by_role("link", name="Continue with email").click()
-        page.get_by_label("Email").fill("riley@example.test")
-        page.get_by_label("Password").fill("sample-pass123")
-        page.get_by_role("button", name="Log in", exact=True).click()
+        page.get_by_role("button", name="Continue with Google", exact=True).click()
         expect(page.get_by_role("heading", name="Your games")).to_be_visible()
         assert persisted(page)["coins"] == 85
 
         desktop = browser.new_page(viewport={"width": 1440, "height": 900})
         desktop.on("pageerror", lambda error: errors.append(str(error)))
+        seed_demo_session(desktop)
         route(desktop, "/feed")
         desktop.screenshot(path=str(OUTPUT / "feed-1440.png"))
         assert_width(desktop)

@@ -37,4 +37,4 @@ With Supabase, keep the last usable data in a query cache scoped to the account.
 
 ## Signup
 
-Google is the first sign-in action. A new Google user chooses a username and a character avatar, then goes through game preferences. Returning users with a finished profile go to Home. Google sign-in is simulated for this prototype. The backend integration will use Supabase OAuth and enforce username uniqueness in Postgres.
+The welcome screen offers **Continue with Google** and **Continue as guest**. Guests can browse and practice games without recording results or rewards. A new Google user chooses a username and a character avatar, then goes through game preferences. Returning users with a finished profile go to Home. Google sign-in is simulated for this prototype. The backend integration will use Supabase OAuth and enforce username uniqueness in Postgres.

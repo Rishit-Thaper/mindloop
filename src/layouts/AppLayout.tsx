@@ -14,7 +14,9 @@ const mainNav = [
 ];
 
 export function Layout() {
-  const { state } = useStore();
+  const { state, access } = useStore();
+  const guest = access==='guest';
+  const navigation = guest ? mainNav.filter(item=>item.to==='/home'||item.to==='/play') : mainNav;
   const { pathname, search } = useLocation();
   const unread = state.notices.filter((notice) => !notice.read).length;
   const gameRoute = ['/play', '/daily/play', '/boss'].includes(pathname);
@@ -24,7 +26,7 @@ export function Layout() {
   }, [pathname, search]);
 
   return (
-    <div className={'app-shell ' + (gameRoute ? 'playing' : '')}>
+    <div className={'app-shell ' + (gameRoute ? 'playing ' : '') + (guest ? 'guest-shell' : '')}>
       <a href="#main-content" className="skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById('main-content')?.focus();
@@ -32,17 +34,17 @@ export function Layout() {
       <aside className="sidebar">
         <div className="sidebar-top"><Brand /></div>
         <nav aria-label="Main navigation" className="side-nav">
-          {mainNav.map(({ to, label, Icon }) => (
+          {navigation.map(({ to, label, Icon }) => (
             <Link key={to} to={to} className={pathname===to?'active':undefined} aria-current={pathname===to?'page':undefined}><Icon size={20} /><span>{label}</span></Link>
           ))}
         </nav>
-        <div className="sidebar-account">
+        {!guest&&<div className="sidebar-account">
           <Link to="/profile" className="account-link">
             <Avatar src={state.profile.avatar} name={state.profile.name} size={34} />
             <span><strong>{state.profile.name}</strong><small>{state.profile.id === 'demo' ? 'Demo profile' : '@' + state.profile.handle}</small></span>
           </Link>
           <Link to="/settings" className="icon-button" aria-label="Settings"><Settings size={19} /></Link>
-        </div>
+        </div>}
       </aside>
 
       <div className="workspace">
@@ -50,7 +52,7 @@ export function Layout() {
           <div className="topbar-inner">
             <Brand small />
             <div className="top-actions">
-              <Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>
+              {guest?<Link className="text-action guest-sign-in" to="/welcome">Sign in</Link>:<Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>}
             </div>
           </div>
         </header>
@@ -58,7 +60,7 @@ export function Layout() {
       </div>
 
       <nav className="bottom-nav" aria-label="Mobile navigation">
-        {mainNav.map(({ to, label, Icon }) => (
+        {navigation.map(({ to, label, Icon }) => (
           <Link key={to} to={to} className={(to==='/play'?'center-play ':'')+(pathname===to?'active':'')} aria-current={pathname===to?'page':undefined}>
             <span><Icon size={22} /></span><small>{label}</small>
           </Link>

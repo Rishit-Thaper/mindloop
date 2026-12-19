@@ -2,6 +2,7 @@ import { games } from '../games/catalog.ts';
 import type { Category, GameId } from '../games/catalog.ts';
 import type { Result } from '../games/engine.ts';
 import { dayKey,shiftDay } from '../utils/date.ts';
+import { accessFor } from './access.ts';
 import type { Notice, Post, Profile, State } from './types.ts';
 export const people = [
   {id:'maya',name:'Maya Chen',handle:'mayamindful',avatar:'/avatars/maya.webp',bio:'One intentional scroll at a time.',level:18,score:2840,badge:'30-day streak',tone:'violet',icon:'flame',followers:248},
@@ -70,9 +71,12 @@ export function favoriteCategories(state: State): Category[] {
     ? state.onboarding.categories
     : ['Mathematics', 'Memory', 'Logic']);
 }
+export function canPlayGame(state:State,game:typeof games[number]) {
+  return accessFor(state.profile.id)==='guest'||game.level<=levelFor(state.xp)||state.unlockedGames.includes(game.id);
+}
 export function orderedGames(state:State) {
   const preferred=state.favoriteCategories ?? state.onboarding?.categories ?? [];
-  return [...games].filter(g=>g.level<=levelFor(state.xp)||state.unlockedGames.includes(g.id))
+  return [...games].filter(g=>canPlayGame(state,g))
     .sort((a,b)=>Number(preferred.includes(b.category))-Number(preferred.includes(a.category)));
 }
 export function levelFor(xp:number){return Math.floor(xp/240)+1}

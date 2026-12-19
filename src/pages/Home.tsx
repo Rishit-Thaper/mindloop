@@ -6,15 +6,15 @@ import { GameCard } from '../components/GameLibrary';
 import { Coin, Modal } from '../components/ui';
 import { categories, categoryPath, games, type Category } from '../games/catalog';
 import { currentStreak } from '../state/economy';
-import { favoriteCategories, levelFor } from '../state/mock';
+import { canPlayGame, favoriteCategories } from '../state/mock';
 import { useStore } from '../state/store';
 import { dayKey } from '../utils/date';
 
 export function Home() {
-  const { state, update } = useStore();
+  const { state, update, access } = useStore();
+  const guest=access==='guest';
   const picks = favoriteCategories(state);
   const [draft, setDraft] = useState<Category[] | null>(null);
-  const level = levelFor(state.xp);
   const finishedDaily = Boolean(state.daily[dayKey()]);
   const streak = currentStreak(state);
   const stats = [
@@ -38,6 +38,7 @@ export function Home() {
         </div>
       </header>
 
+      {!guest&&<>
       <nav className="home-stats" aria-label="Your progress">
         {stats.map(({ to, icon, value, label }) => (
           <Link key={to} to={to} className="home-stat">
@@ -53,12 +54,13 @@ export function Home() {
         to={finishedDaily ? '/daily/results' : '/daily'}
         action={finishedDaily ? 'See results' : 'View challenge'}
       />
+      </>}
 
       <div className="home-category-grid">
         {picks.map((category) => {
           const entries = games.filter((game) => game.category === category);
-          const playable = entries.filter((game) => game.level <= level || state.unlockedGames.includes(game.id));
-          const recent = state.wins.find((win) => playable.some((game) => game.id === win.game));
+          const playable = entries.filter((game) => canPlayGame(state,game));
+          const recent = guest ? undefined : state.wins.find((win) => playable.some((game) => game.id === win.game));
           const featured = recent?.game ?? playable[0]?.id ?? entries[0]?.id;
           if (!featured) return null;
           return (

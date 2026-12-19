@@ -5,7 +5,7 @@ import { LockKeyhole, Play, Search, Zap } from 'lucide-react';
 import { categories, categoryPath, games } from '../games/catalog';
 import { difficultyFor, difficultyName } from '../games/engine';
 import { Bar, Empty, Header } from '../components/ui';
-import { levelFor } from '../state/mock';
+import { canPlayGame } from '../state/mock';
 import { useStore } from '../state/store';
 import { GameCard } from '../components/GameLibrary';
 import { LibraryArt } from '../components/LibraryArt';
@@ -50,12 +50,13 @@ export function CategoryLibrary() {
 
 export function GameDetails() {
   const { id } = useParams();
-  const { state } = useStore();
+  const { state,access } = useStore();
+  const guest=access==='guest';
   const info = games.find(game => game.id === id);
   if (!info) return <div className="page"><Header title="Game unavailable" back="/explore" /><Empty title="This game doesn’t exist" /></div>;
   const wins = state.wins.filter((win) => win.game === info.id);
   const difficulty = difficultyFor(wins.length);
-  const locked = info.level > levelFor(state.xp) && !state.unlockedGames.includes(info.id);
+  const locked = !canPlayGame(state,info);
   const best = wins.reduce((score, win) => Math.max(score, win.score), 0);
   const nextTier = wins.length < 4 ? 4 : 12;
   const mastery = wins.length >= 12 ? 100 : wins.length < 4 ? wins.length / 4 * 100 : (wins.length - 4) / 8 * 100;
@@ -66,21 +67,21 @@ export function GameDetails() {
         <div className="library-detail-art"><LibraryArt art={info.id} /></div>
         <div className="block">
           <p>{info.description}</p>
-          <div className="stat-grid">
+          {!guest&&<div className="stat-grid">
             <div><strong>{difficultyName(difficulty)}</strong><small>Current difficulty</small></div>
             <div><strong>{best || '—'}</strong><small>Personal best</small></div>
             <div><strong>{wins.length}</strong><small>Completed</small></div>
-          </div>
+          </div>}
           {locked
             ? <div className="empty"><LockKeyhole size={25} /><h3>Unlocks at Level {info.level}</h3><Link to="/progress" className="button soft">View progression</Link></div>
             : <Link to={'/play?game=' + id} className="button primary"><Play size={17} fill="currentColor" /> Play now</Link>}
         </div>
       </section>
-      <section className="panel block">
+      {!guest&&<section className="panel block">
         <div className="section-head"><h2>Game progression</h2><Zap size={19} /></div>
         <p>{wins.length >= 12 ? 'Hard difficulty unlocked.' : 'Complete ' + (nextTier - wins.length) + ' more to unlock ' + (nextTier === 4 ? 'Medium' : 'Hard') + '.'}</p>
         <Bar value={mastery} label="Game mastery" />
-      </section>
+      </section>}
     </div>
   );
 }

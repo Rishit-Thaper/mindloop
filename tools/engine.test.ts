@@ -69,3 +69,13 @@ test('purchases, level rewards and duel rewards use idempotent transactions',()=
   assert.equal(state.coins,195);
   assert.equal(finishDuel(state,challenge.id,true),state);
 });
+
+test('guest rounds never change account progression or claim a reward',()=>{
+  const guest=initialState({...demoProfile,id:'guest'},false);
+  const round=generate('math',1,'guest-practice');
+  for(const mode of ['practice','daily','duel','boss'] as const){
+    const applied=recordCompletion(guest,round,round.answer,1,1000,mode);
+    assert.equal(applied.state,guest);
+    assert.equal(applied.result,undefined);
+  }
+});

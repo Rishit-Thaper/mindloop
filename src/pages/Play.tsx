@@ -5,6 +5,7 @@ import { generate,nextUnique,difficultyFor,fingerprint,type Challenge,type Diffi
 import { games,type GameId } from '../games/catalog';
 import { orderedGames } from '../state/mock';
 import { useStore } from '../state/store';
+import { accessFor } from '../state/access';
 import type { State } from '../state/types';
 import { uid } from '../utils/date';
 function forPractice(challenge:Challenge) {
@@ -15,8 +16,9 @@ function round(state:State,index:number,requested:GameId|null,recent:Challenge[]
   const catalog=orderedGames(state);
   const list=requested?[...catalog.filter(g=>g.id===requested),...catalog.filter(g=>g.id!==requested)]:catalog;
   const game=list[index%list.length].id;
-  const difficulty=difficultyFor(state.wins.filter(w=>w.game===game).length);
-  return nextUnique(game,difficulty,uid(),[...state.wins.slice(0,40).map(w=>w.fingerprint),...recent.map(fingerprint)]);
+  const wins=accessFor(state.profile.id)==='guest'?[]:state.wins;
+  const difficulty=difficultyFor(wins.filter(w=>w.game===game).length);
+  return nextUnique(game,difficulty,uid(),[...wins.slice(0,40).map(w=>w.fingerprint),...recent.map(fingerprint)]);
 }
 function GameFeed({initialGame,seed,difficulty,saved}:{initialGame:GameId|null;seed:string|null;difficulty:Difficulty;saved:Challenge|undefined}){
   const {state}=useStore();
@@ -97,7 +99,7 @@ export function Play(){
   const [query]=useSearchParams();
   const loc=useLocation();
   const {state}=useStore();
-  const saved=state.savedChallenges.find(c=>c.id===query.get('saved'));
+  const saved=accessFor(state.profile.id)==='member'?state.savedChallenges.find(c=>c.id===query.get('saved')):undefined;
   const requested=games.find(g=>g.id===query.get('game')&&orderedGames(state).some(item=>item.id===g.id))?.id??null;
   const level=Number(query.get('difficulty'));
   const difficulty=(level===2||level===3?level:1) as Difficulty;

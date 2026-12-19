@@ -1,95 +1,56 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { AppLink as Link, useAppNavigate as useNavigate } from '../navigation/AppNavigation';
-import { ArrowLeft,ArrowRight,Check,Sparkles } from 'lucide-react';
+import { useAppNavigate as useNavigate } from '../navigation/AppNavigation';
+import { ArrowLeft,ArrowRight,Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Bar,Brand } from '../components/ui';
 import { categories,type Category } from '../games/catalog';
-import { createAccount,findAccount,hasAccount,passwordProof,repository,resetLocalPassword } from '../services/repository';
+import { createAccount,hasAccount,repository } from '../services/repository';
 import { native } from '../services/native';
 import { apps,goals } from '../state/mock';
+import { GUEST_ID } from '../state/access';
 import { useStore } from '../state/store';
 import type { Onboarding } from '../state/types';
-function personal(id:string,name:string,email:string){
-  return {id,name,handle:name.toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'')||'looper',email,bio:'',avatar:'',theme:'mint'};
-}
+
+const googleProfile = {
+  id:'simulation:google', name:'Taylor Reed', handle:'taylor.reed',
+  email:'google@mindloop.demo', bio:'', avatar:'', theme:'mint',
+};
+
 export function Auth(){
   const navigate=useNavigate();
-  const {mode}=useParams();
-  const {select,toast}=useStore();
-  const [email,setEmail]=useState('');
-  const [password,setPassword]=useState('');
-  const [name,setName]=useState('');
+  const {select}=useStore();
   const [error,setError]=useState('');
-  const [loading,setLoading]=useState(false);
-  const [resetCode,setResetCode]=useState('');
-  const [code,setCode]=useState('');
-  const form=mode==='login'||mode==='signup'||mode==='forgot';
-  const title=mode==='signup'?'Create your account':mode==='login'?'Welcome back':mode==='forgot'?'Reset your password':'Make every scroll count.';
-  const move=(id:string,signUp:boolean)=>{select(id);navigate(signUp?'/onboarding':'/home',{replace:true})};
-  async function submit(e:React.FormEvent<HTMLFormElement>){
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    const address=email.toLowerCase().trim();
-    try{
-      if(mode==='forgot'){
-        if(!hasAccount('email:'+address))throw new Error('No email account was found on this device.');
-        if(!resetCode){setResetCode(String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000));return}
-        if(code!==resetCode)throw new Error('Enter the simulated reset code shown above.');
-        resetLocalPassword(address,await passwordProof(password,address));
-        setResetCode('');setCode('');setPassword('');toast('Local password updated');navigate('/welcome/login');return;
-      }
-      if(mode==='login'&&address==='alex@mindloop.demo'&&password==='mindloop'){move('demo',false);return}
-      const proof=await passwordProof(password,address);
-      if(mode==='signup')move(createAccount(personal('email:'+address,name.trim(),address),proof),true);
-      else move(findAccount(address,proof),false);
-    }catch(e){setError(e instanceof Error?e.message:'Could not open your account. Try again.')}
-    finally{setLoading(false)}
-  }
+
   function signInWithGoogle(){
     try {
-      const id='simulation:google';
-      if(!hasAccount(id))createAccount(personal(id,'Taylor Reed','google@mindloop.demo'));
+      const id=googleProfile.id;
+      if(!hasAccount(id))createAccount(googleProfile);
       const previous=repository.load(id);
       select(id);
       navigate(previous?.onboarding?'/home':previous?.googleProfileReady?'/onboarding':'/profile/setup',{replace:true});
-    }catch(e){setError(e instanceof Error?e.message:'Could not create the demo account.')}
+    }catch(error){
+      setError(error instanceof Error?error.message:'Could not sign in. Try again.');
+    }
   }
-  function guest(){
-    const id=hasAccount('guest')?'guest':createAccount(personal('guest','Guest Looper',''));
-    move(id,!repository.load(id)?.onboarding);
+  function continueAsGuest(){
+    select(GUEST_ID);
+    navigate('/home',{replace:true});
   }
-  return <div className="auth-layout"><aside className="auth-art"><Brand/><div><span className="banner-kicker"><Sparkles size={16}/> MINDLOOP</span><h2>Change what you scroll.</h2><p>Short brain games, shared wins, and a little more intention.</p></div></aside>
-    <main className="auth-main"><div className="auth-body">
-      <Brand/>
-      {form&&<Link className="text-action auth-back" to="/welcome"><ArrowLeft size={17}/> Welcome</Link>}
-      <motion.div key={mode??'welcome'} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}}>
-      <h1>{title}</h1>
-      {form?<form className="form-stack" onSubmit={submit}>
-        {mode==='signup'&&<label>Display name<input autoComplete="name" placeholder="Your name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={40}/></label>}
-        <label>Email<input type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={e=>{setEmail(e.target.value);setResetCode('');setCode('')}}/></label>
-        {mode!=='forgot'&&<label>Password<input type="password" autoComplete={mode==='signup'?'new-password':'current-password'} required minLength={mode==='signup'?6:undefined} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==='signup'?'At least 6 characters':'Enter your password'}/></label>}
-        {mode==='login'&&<Link className="text-action" to="/welcome/forgot">Forgot password?</Link>}
-        {error&&<p className="error-text" role="alert">{error}</p>}
-        {mode==='forgot'&&resetCode&&<><p role="status" className="panel block">Simulated reset code <strong>{resetCode}</strong>. The prototype sends no email.</p><label>Reset code<input inputMode="numeric" value={code} onChange={e=>setCode(e.target.value)} required pattern="[0-9]{6}"/></label><label>New password<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={6}/></label></>}
-        <button className="button primary" type="submit" disabled={loading}>{loading?'Working…':mode==='signup'?'Create account':mode==='forgot'?(resetCode?'Set new password':'Request password reset'):'Log in'}</button>
-        {mode==='login'&&<small>Demo login · alex@mindloop.demo / mindloop</small>}
-        {mode==='signup'?<Link className="text-action" to="/welcome/login">Log in instead</Link>:mode==='forgot'?<Link className="text-action" to="/welcome/login">Back to login</Link>:<Link className="text-action" to="/welcome/signup">Create account</Link>}
-      </form>:<><p className="auth-description">Don’t quit scrolling. Change what you scroll.</p>
+
+  return <main className="onboarding">
+    <div className="onboarding-card panel auth-choice">
+      <Brand linked={false}/>
+      <div><h1>Make every scroll count.</h1><p>Sign in to compete and earn rewards, or jump straight into practice.</p></div>
       <div className="auth-actions">
         <button className="button primary" onClick={signInWithGoogle}><span className="provider-mark" aria-hidden="true">G</span> Continue with Google</button>
-        <div className="auth-secondary">
-          <button className="text-action" onClick={guest}>Continue as guest</button>
-          <Link className="text-action" to="/welcome/login">Continue with email</Link>
-          <button className="text-action" onClick={()=>move('demo',false)}>Explore demo</button>
-        </div>
-      </div>{error&&<p className="error-text" role="alert">{error}</p>}<small className="muted">Google sign-in is simulated in this prototype.</small></>}
-      </motion.div>
-      <footer className="auth-footer"><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link></footer>
-    </div></main>
-  </div>;
+        <button className="button soft" onClick={continueAsGuest}>Continue as guest</button>
+      </div>
+      {error&&<p className="error-text" role="alert">{error}</p>}
+      <small className="muted">Google sign-in is simulated in this prototype.</small>
+    </div>
+  </main>;
 }
+
 const questions=[
   {title:'What’s your primary goal?',help:'We’ll use it to tune your first game feed.'},
   {title:'How much time do you spend scrolling?',help:'An estimate for a typical day is fine.'},

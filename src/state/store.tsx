@@ -2,9 +2,10 @@ import { createContext,useCallback,useContext,useEffect,useRef,useState,type Rea
 import { openAccount,repository } from '../services/repository';
 import { achievementList,initialState,levelFor } from './mock';
 import { currentStreak } from './economy';
+import { accessFor } from './access';
 import type { State } from './types';
 const Store=createContext<{
-  state:State; update:(fn:(s:State)=>State)=>State; select:(id:string)=>void;
+  state:State; access:ReturnType<typeof accessFor>; update:(fn:(s:State)=>State)=>State; select:(id:string)=>void;
   toast:(message:string)=>void; levelUp:number|null; dismissLevel:()=>void; reset:()=>void;
 }>({} as never);
 export function StateProvider({children}:{children:ReactNode}){
@@ -54,6 +55,6 @@ export function StateProvider({children}:{children:ReactNode}){
     return ()=>media.removeEventListener('change',sync);
   },[state.preferences.theme]);
   useEffect(()=>{document.documentElement.dataset.reduce=String(state.preferences.reduced)},[state.preferences.reduced]);
-  return <Store.Provider value={{state,update,select,toast,levelUp,dismissLevel:()=>setLevelUp(null),reset}}>{children}{message&&<div className="toast" role="status">{message}</div>}</Store.Provider>;
+  return <Store.Provider value={{state,access:accessFor(state.profile.id),update,select,toast,levelUp,dismissLevel:()=>setLevelUp(null),reset}}>{children}{message&&<div className="toast" role="status">{message}</div>}</Store.Provider>;
 }
 export const useStore=()=>useContext(Store);

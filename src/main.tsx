@@ -7,7 +7,7 @@ import { Empty,Header } from './components/ui';
 import { StateProvider,useStore } from './state/store';
 import { AppNavigation } from './navigation/AppNavigation';
 import { registerPage,warmMainPages } from './navigation/prefetch';
-import { repository } from './services/repository';
+import { AccessGate } from './navigation/AccessGate';
 import { Home } from './pages/Home';
 import { Feed } from './pages/Feed';
 import { Play } from './pages/Play';
@@ -57,7 +57,7 @@ class AppError extends Component<{children:ReactNode},{crashed:boolean}>{
 }
 function App(){
   const [splash,setSplash]=useState(()=>{try{return !sessionStorage.getItem('mindloop.started')}catch{return false}});
-  const {state}=useStore();
+  const {state,access}=useStore();
   useEffect(()=>{
     if(!splash)return;
     const timer=setTimeout(()=>{try{sessionStorage.setItem('mindloop.started','1')}catch{/* session storage is optional */}setSplash(false)},280);
@@ -74,8 +74,9 @@ function App(){
   return <MotionConfig reducedMotion={state.preferences.reduced?'always':'user'}>
     {splash&&<div className="splash" aria-label="Loading MindLoop"><motion.div initial={{scale:.72,rotate:-17,opacity:0}} animate={{scale:1,rotate:0,opacity:1}} transition={{type:'spring',stiffness:170,damping:15}}><img src="/mindloop.svg" alt="" width="76" height="76"/><h1>MindLoop</h1><p>Make every scroll count.</p></motion.div></div>}
     <div inert={splash}><Suspense fallback={<div className="route-loading" role="status"><span className="spinner"/> Loading MindLoop…</div>}><Routes>
-      <Route path="/" element={<Navigate to={repository.session()==='signed-out'?'/welcome':'/home'} replace/>}/>
-      <Route path="/welcome" element={<Auth key="welcome"/>}/><Route path="/welcome/:mode" element={<Auth/>}/>
+      <Route path="/" element={<Navigate to={access==='signed-out'?'/welcome':'/home'} replace/>}/>
+      <Route path="/welcome" element={<Auth/>}/><Route path="/welcome/*" element={<Navigate to="/welcome" replace/>}/>
+      <Route element={<AccessGate/>}>
       <Route path="/profile/setup" element={<ProfileSetup/>}/><Route path="/onboarding" element={<OnboardingPage/>}/>
       <Route element={<Layout/>}>
         <Route path="/home" element={<Home/>}/><Route path="/feed" element={<Feed/>}/><Route path="/explore" element={<Explore/>}/>
@@ -88,6 +89,7 @@ function App(){
         <Route path="/notifications" element={<Notifications/>}/><Route path="/notifications/preferences" element={<NotificationPreferences/>}/>
         <Route path="/settings" element={<Settings/>}/><Route path="/design-system" element={<DesignSystem/>}/><Route path="/legal/:kind" element={<Legal/>}/><Route path="/help" element={<Help/>}/>
         <Route path="*" element={<div className="page"><Header title="Page unavailable" back="/feed"/><Empty title="This page couldn’t be found"/></div>}/>
+      </Route>
       </Route>
     </Routes></Suspense></div>
   </MotionConfig>;

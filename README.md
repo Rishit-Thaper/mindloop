@@ -13,7 +13,7 @@ npm run dev
 
 Open the URL printed by Vite. `npm run build` type-checks and creates the production site in `dist/`. `npm test` runs the game and state tests.
 
-Home opens a populated demo game library. Home shows streak, XP, MindCoins, the daily workout, and one game per selected category. Use **More** to browse the full category or change the categories from the filter settings. Achievements and friend activity live in the separate Feed tab. The default theme is black and white. Open **Profile → Create your own profile** to try the full welcome and onboarding flow. The demo login is `alex@mindloop.demo` with password `mindloop`. Use fictional details for a new account. Guest mode gets its own progress on the device.
+New visitors can continue with simulated Google sign-in or play as a guest. Signed-in Home shows streak, XP, MindCoins, the daily workout, and one game per selected category. Guests can browse and play practice games. Practice rounds in guest mode do not save results, streaks, achievements, XP, or MindCoins. Use **More** to browse a category.
 
 ## Play and progression
 

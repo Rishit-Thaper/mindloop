@@ -10,7 +10,8 @@ import { useStore } from '../state/store';
 import { Coin,shareText } from './ui';
 type Props={challenge:Challenge;mode?:Result['mode'];active?:boolean;previous?:()=>void;next?:()=>void;replay?:()=>void;onComplete?:(result:Result)=>void;label?:string};
 export function GameRound({challenge:c,mode='practice',active=true,previous,next,replay,onComplete,label}:Props){
-  const {state,update,toast}=useStore();
+  const {state,update,toast,access}=useStore();
+  const guest=access==='guest';
   const info=gameInfo(c.game);
   const [attempts,setAttempts]=useState(0);
   const [feedback,setFeedback]=useState('');
@@ -21,7 +22,7 @@ export function GameRound({challenge:c,mode='practice',active=true,previous,next
   const [open,setOpen]=useState<number[]>([]);
   const [pairs,setPairs]=useState<number[]>([]);
   const [digits,setDigits]=useState('');
-  const [result,setResult]=useState<Result>();
+  const [result,setResult]=useState<Pick<Result,'score'|'elapsed'|'xp'|'coins'>>();
   const [already,setAlready]=useState(false);
   const started=useRef(Date.now());
   const reacted=useRef(0);
@@ -53,6 +54,12 @@ export function GameRound({challenge:c,mode='practice',active=true,previous,next
     if(!validate(c,answer)){wrong();return}
     lock.current=true;
     const elapsed=Math.max(1,Date.now()-started.current);
+    if(guest){
+      setResult({score:calculateScore(c.difficulty,attempts+extraAttempts+1,elapsed),elapsed,xp:0,coins:0});
+      setFeedback('');
+      vibrate(true);
+      return;
+    }
     const applied=update(s=>recordCompletion(s,c,answer,attempts+extraAttempts+1,elapsed,mode).state);
     const win=applied.wins.find(w=>w.id===c.id);
     if(!win){lock.current=false;setFeedback('This workout has rolled over. Open today’s challenge to continue.');return}
@@ -79,15 +86,16 @@ export function GameRound({challenge:c,mode='practice',active=true,previous,next
     if(!validate(c,ms)){wrong(ms<70?'Too soon! Wait for green.':ms+' ms · try once more.');return}
     submit(ms);
   }
+  const extraHintAvailable=!guest&&mode==='practice'&&Boolean(state.inventory.hint);
   const saved=state.savedChallenges.some(g=>g.id===c.id);
   const choose=(i:number)=>setSelected(s=>s.includes(i)?s.filter(x=>x!==i):[...s,i]);
   return <section className={'game-round panel game-'+info.tone} aria-label={info.name}>
-    <header className="game-top"><div className="game-label"><span className={'icon-tile '+info.tone}>{info.glyph}</span><span><strong>{info.name}</strong><small>{info.category} <i>·</i> {difficultyName(c.difficulty)}</small></span></div><span className="game-level">{label??('Level '+levelFor(state.xp))}</span></header>
+    <header className="game-top"><div className="game-label"><span className={'icon-tile '+info.tone}>{info.glyph}</span><span><strong>{info.name}</strong><small>{info.category} <i>·</i> {difficultyName(c.difficulty)}</small></span></div><span className="game-level">{guest?'Practice':label??('Level '+levelFor(state.xp))}</span></header>
     {result?<motion.div className="game-result" initial={{opacity:0,scale:.94}} animate={{opacity:1,scale:1}} role="status">
       <motion.span className="result-icon" initial={{scale:.55,rotate:-22}} animate={{scale:1,rotate:0}} transition={{type:'spring',damping:12,stiffness:240}}><Check size={41} strokeWidth={3}/></motion.span>
       <h2>{already?'Challenge replayed':attempts?'You got it!':'Nice work!'}</h2><p>{result.score} points · {Math.max(.1,result.elapsed/1000).toFixed(1)}s</p>
-      {!already&&<div className="earnings"><span><Zap size={16} fill="currentColor"/> +{result.xp} XP</span>{result.coins>0&&<span><Coin/> +{result.coins} MindCoins</span>}</div>}
-      <div className="result-actions">{next&&<button className="button primary" onClick={next}>Next challenge <ArrowRight size={16}/></button>}{replay&&<button className="button soft" onClick={replay}><RotateCw size={15}/> Replay</button>}</div>
+      {!guest&&!already&&<div className="earnings"><span><Zap size={16} fill="currentColor"/> +{result.xp} XP</span>{result.coins>0&&<span><Coin/> +{result.coins} MindCoins</span>}</div>}
+      <div className="result-actions">{next&&<button className="button primary" onClick={next}>{guest?'Next game':'Next challenge'} <ArrowRight size={16}/></button>}{replay&&<button className="button soft" onClick={replay}><RotateCw size={15}/> Replay</button>}</div>
     </motion.div>:<div className="game-body">
       <span className="game-prompt">{c.prompt}</span>
       {c.options&&<>
@@ -104,9 +112,11 @@ export function GameRound({challenge:c,mode='practice',active=true,previous,next
     </div>}
     <footer className="game-tools">
       {previous&&<button onClick={previous} disabled={!active} aria-label="Previous challenge"><ArrowLeft size={17}/><small>Back</small></button>}
-      <button disabled={Boolean(result)||!active||hint===2||hint===1&&(mode!=='practice'||!state.inventory.hint)} onClick={()=>{setFeedback('');if(hint===0){setHint(1);return}if(mode==='practice'&&state.inventory.hint){update(s=>useItem(s,'hint'));setHint(2)}}} aria-label={hint===0?'Reveal hint':'Use purchased hint'}><Lightbulb size={20}/><small>{hint===1&&mode==='practice'&&state.inventory.hint?'Extra hint':'Hint'}</small></button>
+      <button disabled={Boolean(result)||!active||hint===2||hint===1&&!extraHintAvailable} onClick={()=>{setFeedback('');if(hint===0){setHint(1);return}if(extraHintAvailable){update(s=>useItem(s,'hint'));setHint(2)}}} aria-label={hint===0?'Reveal hint':'Use purchased hint'}><Lightbulb size={20}/><small>{hint===1&&extraHintAvailable?'Extra hint':'Hint'}</small></button>
+      {!guest&&<>
       <button onClick={()=>update(s=>({...s,savedChallenges:saved?s.savedChallenges.filter(x=>x.id!==c.id):[c,...s.savedChallenges]}))} disabled={!active} aria-pressed={saved} aria-label={saved?'Unsave challenge':'Save challenge'}><Bookmark size={19} fill={saved?'currentColor':'none'}/><small>{saved?'Saved':'Save'}</small></button>
       <button disabled={!active} onClick={()=>void shareText(info.name+' on MindLoop',toast,window.location.origin+'/#/play?game='+c.game+'&seed='+encodeURIComponent(c.id.slice(0,c.id.lastIndexOf(':')))+'&difficulty='+c.difficulty)} aria-label="Share challenge"><Send size={19}/><small>Share</small></button>
+      </>}
       {next&&!result?<button onClick={next} disabled={!active} aria-label="Skip challenge"><SkipForward size={19}/><small>Skip</small></button>:mode!=='practice'&&<span className="game-tool-static"><Sparkles size={18}/><small>{mode==='daily'?'Daily':mode==='duel'?'Duel':mode==='boss'?'Boss':'Practice'}</small></span>}
     </footer>
   </section>;

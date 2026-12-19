@@ -1,4 +1,5 @@
 import { demoProfile,initialState,people } from '../state/mock';
+import { GUEST_ID,SIGNED_OUT_ID } from '../state/access';
 import type { Profile,State } from '../state/types';
 export interface StateRepository {
   load(id:string):State|null;
@@ -22,40 +23,24 @@ export const repository:StateRepository={
     return {...state,preferences:{...state.preferences,theme,themeVersion:1}};
   },
   save:(id,s)=>write('state.'+id,s),
-  session:()=>read('session','demo'),
+  session:()=>read('session',SIGNED_OUT_ID),
   select:id=>write('session',id),
   reset:id=>{try{localStorage.removeItem(prefix+'state.'+id)}catch{window.dispatchEvent(new Event('mindloop-storage-error'))}},
 };
-type Account={profile:Profile;proof?:string};
+type Account={profile:Profile};
 const accounts=()=>read<Record<string,Account>>('accounts',{});
-export async function passwordProof(password:string,email:string) {
-  if(!globalThis.crypto?.subtle) throw new Error('Email sign-in needs a secure browser context.');
-  const data=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email+'|'+password));
-  return Array.from(new Uint8Array(data),n=>n.toString(16).padStart(2,'0')).join('');
-}
 export function openAccount(id:string){
-  const profile=accounts()[id]?.profile??(id==='signed-out'?{...demoProfile,id,name:'Guest',handle:'guest',avatar:'',email:''}:demoProfile);
+  const profile=accounts()[id]?.profile??((id===SIGNED_OUT_ID||id===GUEST_ID)?{...demoProfile,id,name:'Guest',handle:'guest',avatar:'',email:''}:demoProfile);
   return repository.load(id)??initialState(profile,id==='demo');
 }
-export function createAccount(profile:Profile,proof?:string) {
+export function createAccount(profile:Profile) {
   const data=accounts();
   if(data[profile.id]) throw new Error('This account already exists on this device.');
-  write('accounts',{...data,[profile.id]:{profile,proof}});
+  write('accounts',{...data,[profile.id]:{profile}});
   repository.save(profile.id,initialState(profile,false));
   return profile.id;
 }
-export function findAccount(email:string,proof:string) {
-  const id='email:'+email;
-  if(accounts()[id]?.proof!==proof) throw new Error('Email or password did not match a local account.');
-  return id;
-}
 export function hasAccount(id:string){return Boolean(accounts()[id])}
-export function resetLocalPassword(email:string,proof:string) {
-  const id='email:'+email;
-  const data=accounts();
-  if(!data[id])throw new Error('No email account was found on this device.');
-  write('accounts',{...data,[id]:{...data[id],proof}});
-}
 
 export function usernameError(handle:string,accountId:string):string {
   if(!/^[a-z0-9_.]{2,24}$/.test(handle))return 'Use 2–24 letters, numbers, dots, or underscores.';

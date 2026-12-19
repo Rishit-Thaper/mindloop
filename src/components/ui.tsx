@@ -5,8 +5,10 @@ import { ArrowLeft,Award,Brain,Clock3,Crown,Flame,Image,Lightbulb,Palette,Puzzle
 import { useStore } from '../state/store';
 export const icons={award:Award,brain:Brain,clock:Clock3,crown:Crown,flame:Flame,image:Image,bulb:Lightbulb,palette:Palette,puzzle:Puzzle,shield:Shield,target:Target,trophy:Trophy,user:UserRound,zap:Zap};
 export function SymbolIcon({name,size=19}:{name:string;size?:number}){const Icon=icons[name as keyof typeof icons]??Award;return <Icon size={size}/>}
-export function Brand({small=false}:{small?:boolean}){
-  return <Link className={'brand'+(small?' brand-small':'')} to="/home" aria-label="MindLoop home"><img src="/mindloop.svg" alt="" width={small?32:39} height={small?32:39}/><span>Mind<span>Loop</span></span></Link>;
+export function Brand({small=false,linked=true}:{small?:boolean;linked?:boolean}){
+  const className='brand'+(small?' brand-small':'');
+  const content=<><img src="/mindloop.svg" alt="" width={small?32:39} height={small?32:39}/><span>Mind<span>Loop</span></span></>;
+  return linked?<Link className={className} to="/home" aria-label="MindLoop home">{content}</Link>:<span className={className}>{content}</span>;
 }
 export function Avatar({src,name,size=42,theme}:{src:string;name:string;size?:number;theme?:string}){
   return <span className={'avatar '+(theme?'avatar-'+theme:'')} style={{width:size,height:size}} aria-label={name}><span>{name.slice(0,1).toUpperCase()}</span>{src&&<img src={src} alt="" onError={event=>{event.currentTarget.style.display='none'}}/>}</span>;
