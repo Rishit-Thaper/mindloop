@@ -65,12 +65,13 @@
 .welcome-actions .button.subtle { background: var(--bg); }
 .welcome-content small { font-size: .7rem; }
 .welcome-pet-track {
+  --welcome-pet-size: min(clamp(285px, 88vw, 620px), 57dvh);
   position: absolute;
   z-index: 1;
-  inset: max(66px, calc(env(safe-area-inset-top) + 56px))
-    max(52px, calc(env(safe-area-inset-right) + 48px))
-    max(63px, calc(env(safe-area-inset-bottom) + 50px))
-    max(52px, calc(env(safe-area-inset-left) + 48px));
+  inset: calc(env(safe-area-inset-top) + var(--welcome-pet-size) * .12)
+    calc(env(safe-area-inset-right) + var(--welcome-pet-size) * .11)
+    calc(env(safe-area-inset-bottom) + var(--welcome-pet-size) * .14)
+    calc(env(safe-area-inset-left) + var(--welcome-pet-size) * .11);
   pointer-events: none;
 }
 .welcome-pet {
@@ -78,20 +79,26 @@
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: clamp(72px, 18vw, 96px);
-  aspect-ratio: 6 / 5;
-  border-radius: 19px;
+  width: calc(var(--welcome-pet-size) * .58);
+  aspect-ratio: 1;
+  border-radius: 50%;
   pointer-events: auto;
   touch-action: manipulation;
 }
-.welcome-pet img { width: 100%; height: auto; pointer-events: none; }
+.welcome-pet img {
+  position: absolute;
+  width: var(--welcome-pet-size);
+  max-width: none;
+  height: auto;
+  clip-path: inset(0 23%);
+  pointer-events: none;
+  user-select: none;
+}
 @media (max-height: 550px) {
   .welcome { padding-block: 62px 28px; }
   .welcome-brand { top: max(13px, env(safe-area-inset-top)); }
   .welcome-content { gap: var(--space-2); }
   .welcome-content h1 { font-size: clamp(2.45rem, 8dvh, 4rem); }
-  .welcome-pet { width: 65px; }
-  .welcome-pet-track { inset-block: 47px 40px; }
 }
 .guest-gate {
   display: grid;

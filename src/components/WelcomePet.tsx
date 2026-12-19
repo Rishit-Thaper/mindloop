@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 
 const corners = [
-  { name: 'top-left', left: '0%', top: '0%' },
-  { name: 'top-right', left: '100%', top: '0%' },
-  { name: 'bottom-right', left: '100%', top: '100%' },
-  { name: 'bottom-left', left: '0%', top: '100%' },
+  { name: 'top-left', left: '0%', top: '0%', tilt: 28, lift: 24 },
+  { name: 'top-right', left: '100%', top: '0%', tilt: -28, lift: 36 },
+  { name: 'bottom-right', left: '100%', top: '100%', tilt: -18, lift: 18 },
+  { name: 'bottom-left', left: '0%', top: '100%', tilt: 18, lift: 32 },
 ];
 const nextCorner = (index: number) => (index + 1) % corners.length;
 
@@ -14,7 +14,7 @@ export function WelcomePet({ reduceMotion }: { reduceMotion: boolean }) {
   const reduce = reduceMotion || prefersReduced;
   const [index, setIndex] = useState(0);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
-  const { name, left, top } = corners[index];
+  const { name, left, top, tilt, lift } = corners[index];
 
   useEffect(() => {
     if (reduce || keyboardFocused) return;
@@ -47,14 +47,14 @@ export function WelcomePet({ reduceMotion }: { reduceMotion: boolean }) {
         onBlur={() => setKeyboardFocused(false)}
       >
         <motion.img
-          key={index}
           src="/loop-pet.svg"
           alt=""
-          width={96}
-          height={80}
+          width={180}
+          height={150}
           draggable={false}
-          animate={index && !reduce ? { y: [0, -13, 0], rotate: [0, index % 2 ? 8 : -8, 0] } : {}}
-          transition={{ duration: 0.58, ease: 'easeInOut' }}
+          initial={false}
+          animate={{ rotate: tilt, y: reduce ? 0 : [0, -lift, 0] }}
+          transition={{ duration: reduce ? 0 : 0.58, ease: 'easeInOut' }}
         />
       </motion.button>
     </div>
