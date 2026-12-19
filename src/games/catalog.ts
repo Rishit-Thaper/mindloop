@@ -1,5 +1,6 @@
 export const categories = ['Memory','Logic','Mathematics','Attention','Reaction speed','Visual perception','Vocabulary','General knowledge'] as const;
 export type Category = typeof categories[number];
+export const categoryPath = (category: Category) => '/category/' + category.toLowerCase().replaceAll(' ', '-');
 export const games = [
   {id:'math', name:'Mental Maths', category:'Mathematics', tone:'mint', glyph:'＋', description:'Build your mental arithmetic with quick calculations.', level:1},
   {id:'visual', name:'Visual Memory', category:'Memory', tone:'violet', glyph:'▦', description:'Study a pattern of lit tiles and recreate it from memory.', level:1},

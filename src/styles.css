@@ -155,17 +155,7 @@ img{max-width:100%}
 .page-heading p{margin-top:6px;color:var(--muted);font-size:.9rem}
 .page-heading .back{border:1px solid var(--border);background:var(--surface);height:40px;width:40px}
 .heading-actions{margin-left:auto;flex:none;align-self:center}
-.workout-banner{position:relative;isolation:isolate;display:flex;align-items:center;min-height:219px;padding:25px 26px;background:#353535 url('/workout.webp') center center/cover no-repeat;border-radius:17px;overflow:hidden;color:#ffffff}
-.workout-banner>div{z-index:1;max-width:75%}
 .banner-kicker{display:flex;align-items:center;gap:6px;font-size:.69rem;letter-spacing:.1em;font-weight:800;color:#dedede}
-.workout-banner h2{font-size:clamp(1.72rem,3vw,2.6rem);letter-spacing:-.06em;line-height:1.03;margin:8px 0 6px;text-wrap:balance}
-.workout-banner p{font-size:.84rem;color:#eeeeee}
-.banner-meta{display:flex;align-items:center;gap:12px;margin:11px 0 14px;color:#ececec;white-space:nowrap}
-.banner-meta span:not(.coin){display:flex;align-items:center;gap:5px;font-size:.73rem;font-weight:650}
-.banner-meta svg{color:#dedede}
-.banner-button{background:#fbfbfb;color:#414141;min-height:37px;padding-inline:11px;font-size:.79rem}
-.banner-button:hover{background:#ebebeb}
-.banner-button svg:last-child{margin-left:3px}
 .friend-activity{padding:15px 15px 13px;margin:17px 0 14px}
 .friend-activity .section-head{margin-bottom:14px}
 .friend-activity .section-head h2{font-size:1.04rem}
@@ -244,20 +234,7 @@ img{max-width:100%}
 .shop-hero{background:#f1f1f1;color:#494949}
 .shop-hero p{font-size:.86rem;margin-top:3px}
 .wellbeing-hero{background:var(--brand-soft);color:var(--brand)}
-.tiles-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
-.game-tile{display:grid;grid-template-columns:minmax(0,1fr) auto;overflow:hidden;align-items:center;transition:transform .16s,border-color .16s}
-.game-tile:hover{transform:translateY(-2px);border-color:var(--brand)}
-.tile-art{grid-column:1/-1;position:relative;overflow:hidden;display:grid;place-items:center;min-height:100px;isolation:isolate}
-.tile-art .tile-glyph{display:grid;place-items:center;font-weight:850;font-size:2.75rem;line-height:1;width:66px;height:66px;border-radius:19px;transform:rotate(-12deg);background:#ffffff86;box-shadow:6px 8px 0 #ffffff4f}
-.tile-orbit{position:absolute;border:1px solid #ffffffad;width:132px;height:82px;border-radius:50%;transform:rotate(26deg);z-index:-1}
-.tile-lock{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:27px;height:27px;background:#ffffff99;border-radius:7px}
-.game-tile>div:nth-child(2){display:grid;padding:9px 1px 9px 10px;min-width:0}
-.game-tile strong{font-size:.86rem;line-height:1.18}
-.game-tile small{color:var(--muted);font-size:.71rem;margin-top:3px}
-.game-tile>svg{margin:0 7px 0 2px;color:var(--muted)}
 .game-details{overflow:hidden}
-.game-details .tile-art{min-height:150px}
-.game-details .tile-glyph{width:85px;height:85px;font-size:3.3rem}
 .stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%}
 .stat-grid>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;border-radius:10px;background:var(--surface-soft);padding:10px 5px;min-width:0}
 .stat-grid strong{font-size:1.27rem;letter-spacing:-.045em}
@@ -275,7 +252,6 @@ img{max-width:100%}
 .data-row .icon-tile{width:36px;height:36px;border-radius:10px}
 .data-row strong{overflow-wrap:anywhere;font-size:.88rem}
 .settings-link:hover,.leaderboard-row:hover{color:var(--brand)}
-.daily-hero{min-height:236px}
 .calendar{max-width:480px;margin:auto}
 .calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 .calendar-grid>small{color:var(--muted);font-weight:700;padding:5px 0}
@@ -533,12 +509,6 @@ legend{font-weight:750;margin-bottom:6px}
   .page-heading p{margin-top:4px;font-size:.85rem}
   .page-heading .back{width:34px;height:34px;min-width:34px;min-height:34px}
   .page-heading .heading-actions .pill{font-size:.7rem}
-  .workout-banner{min-height:195px;padding:15px 14px;background-position:center}
-  .workout-banner>div{max-width:78%}
-  .workout-banner h2{font-size:1.76rem;line-height:1.03}
-  .workout-banner p{font-size:.77rem}
-  .banner-meta{gap:7px}
-  .banner-meta span:not(.coin){font-size:.67rem}
   .friend-activity{margin:12px 0 8px;padding:12px 11px 10px}
   .friend-activity .section-head{margin-bottom:10px}
   .activity-list{justify-content:flex-start}
@@ -550,7 +520,6 @@ legend{font-weight:750;margin-bottom:6px}
   .feed-filter{margin-bottom:7px}
   .page{padding:17px 13px 23px;gap:12px}
   .block{padding:15px}
-  .tiles-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .toast{bottom:calc(var(--bottom) + 8px)}
   .play-layout{height:calc(100dvh - var(--top) - var(--bottom));padding:5px 8px 3px;gap:4px}
   .play-layout>.page-heading{margin:0}
@@ -570,7 +539,6 @@ legend{font-weight:750;margin-bottom:6px}
 }
 @media(max-width:520px){
   .page-grid{grid-template-columns:1fr}
-  .tiles-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .shop-grid,.achievement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .shop-item,.achievement-tile{padding:12px}
   .streak-hero,.shop-hero{flex-wrap:wrap}
@@ -588,8 +556,6 @@ legend{font-weight:750;margin-bottom:6px}
   .topbar-inner{padding-inline:7px}
   .top-actions{gap:2px}
   .brand-small>span{font-size:1.15rem}
-  .workout-banner>div{max-width:86%}
-  .workout-banner h2{font-size:1.53rem}
   .top-chip{padding-inline:4px}
 }
 @media(max-height:690px){
@@ -602,8 +568,6 @@ legend{font-weight:750;margin-bottom:6px}
   .match-grid,.odd-grid{width:min(100%,205px)}
   .game-tools{min-height:44px}
 }
-.workout-banner>div{max-width:65%}
-.workout-banner h2{max-width:390px}
 .activity-person small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .game-body{position:relative;isolation:isolate}
 .game-body::before,.game-body::after{content:"";position:absolute;z-index:-1;width:170px;height:170px;border:2px solid var(--game-border);border-radius:44px;transform:rotate(29deg);pointer-events:none;opacity:.55}
@@ -611,13 +575,9 @@ legend{font-weight:750;margin-bottom:6px}
 .game-body::after{right:-85px;bottom:-68px}
 .game-body>.question:not(.question-sentence,.question-sequence,.digit-display){font-size:clamp(2.8rem,7vw,5rem)}
 @media(max-width:760px){
-  .workout-banner>div{max-width:75%}
-  .workout-banner h2{max-width:220px}
-  .workout-banner p{max-width:220px}
   .answer{min-height:55px}
 }
 @media(max-width:360px){
-  .workout-banner h2{max-width:190px}
 }
 @media(max-height:690px){
   .answer{min-height:41px}

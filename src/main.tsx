@@ -22,6 +22,7 @@ const DailyPlay=page(()=>import('./pages/Daily'),'DailyPlay');
 const DailyResults=page(()=>import('./pages/Daily'),'DailyResults');
 const Explore=page(()=>import('./pages/Explore'),'Explore');
 const GameDetails=page(()=>import('./pages/Explore'),'GameDetails');
+const CategoryLibrary=page(()=>import('./pages/Explore'),'CategoryLibrary');
 const Progress=page(()=>import('./pages/Rewards'),'Progress');
 const Shop=page(()=>import('./pages/Rewards'),'Shop');
 const Streak=page(()=>import('./pages/Rewards'),'Streak');
@@ -62,7 +63,7 @@ function App(){
       <Route path="/onboarding" element={<OnboardingPage/>}/>
       <Route element={<Layout/>}>
         <Route path="/home" element={<Home/>}/><Route path="/feed" element={<Feed/>}/><Route path="/explore" element={<Explore/>}/>
-        <Route path="/game/:id" element={<GameDetails/>}/><Route path="/play" element={<Play/>}/>
+        <Route path="/category/:slug" element={<CategoryLibrary/>}/><Route path="/game/:id" element={<GameDetails/>}/><Route path="/play" element={<Play/>}/>
         <Route path="/daily" element={<Daily/>}/><Route path="/daily/play" element={<DailyPlay/>}/><Route path="/daily/results" element={<DailyResults/>}/>
         <Route path="/progress" element={<Progress/>}/><Route path="/boss" element={<Boss/>}/><Route path="/streak" element={<Streak/>}/><Route path="/shop" element={<Shop/>}/>
         <Route path="/leaderboard" element={<Leaderboard/>}/><Route path="/multiplayer" element={<Multiplayer/>}/>

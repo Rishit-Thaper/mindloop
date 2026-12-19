@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, CalendarDays, Gamepad2, House, Layers, Settings, Trophy, UserRound } from 'lucide-react';
+import { Bell, Gamepad2, House, Layers, Settings, Trophy, UserRound } from 'lucide-react';
 import { Avatar, Brand, LevelDialog } from '../components/ui';
 import { useStore } from '../state/store';
 
@@ -49,8 +49,7 @@ export function Layout() {
           <div className="topbar-inner">
             <Brand small />
             <div className="top-actions">
-              <Link className="icon-button" to="/daily" aria-label="Daily challenge"><CalendarDays size={20} /></Link>
-              {!gameRoute && <Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>}
+              <Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>
             </div>
           </div>
         </header>
