@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { Activity,Brain,Clock3,Leaf,Smartphone,Target,Timer } from 'lucide-react';
 import { Bar,Header } from '../components/ui';
 import { categories,gameInfo } from '../games/catalog';

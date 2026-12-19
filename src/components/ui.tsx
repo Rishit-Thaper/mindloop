@@ -1,5 +1,5 @@
 import { useEffect,useId,useRef,type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { AnimatePresence,motion } from 'motion/react';
 import { ArrowLeft,Award,Brain,Clock3,Crown,Flame,Image,Lightbulb,Palette,Puzzle,Shield,Target,Trophy,UserRound,X,Zap } from 'lucide-react';
 import { useStore } from '../state/store';

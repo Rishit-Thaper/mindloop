@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { useLocation,useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { GameRound } from '../components/GameRound';
 import { generate,nextUnique,difficultyFor,fingerprint,type Challenge,type Difficulty } from '../games/engine';
 import { games,type GameId } from '../games/catalog';

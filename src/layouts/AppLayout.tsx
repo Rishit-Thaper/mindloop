@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Suspense, useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { Bell, Gamepad2, House, Layers, Settings, Trophy, UserRound } from 'lucide-react';
 import { Avatar, Brand, LevelDialog } from '../components/ui';
 import { useStore } from '../state/store';
@@ -32,7 +33,7 @@ export function Layout() {
         <div className="sidebar-top"><Brand /></div>
         <nav aria-label="Main navigation" className="side-nav">
           {mainNav.map(({ to, label, Icon }) => (
-            <NavLink key={to} to={to}><Icon size={20} /><span>{label}</span></NavLink>
+            <Link key={to} to={to} className={pathname===to?'active':undefined} aria-current={pathname===to?'page':undefined}><Icon size={20} /><span>{label}</span></Link>
           ))}
         </nav>
         <div className="sidebar-account">
@@ -53,14 +54,14 @@ export function Layout() {
             </div>
           </div>
         </header>
-        <main id="main-content" className="main-content" tabIndex={-1}><Outlet /></main>
+        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={<div className="route-skeleton" role="status" aria-label="Loading page"><span/><span/><span/></div>}><Outlet /></Suspense></main>
       </div>
 
       <nav className="bottom-nav" aria-label="Mobile navigation">
         {mainNav.map(({ to, label, Icon }) => (
-          <NavLink key={to} to={to} className={to === '/play' ? 'center-play' : ''}>
+          <Link key={to} to={to} className={(to==='/play'?'center-play ':'')+(pathname===to?'active':'')} aria-current={pathname===to?'page':undefined}>
             <span><Icon size={22} /></span><small>{label}</small>
-          </NavLink>
+          </Link>
         ))}
       </nav>
       <LevelDialog />

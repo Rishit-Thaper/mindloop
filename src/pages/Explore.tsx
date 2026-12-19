@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { LockKeyhole, Play, Search, Zap } from 'lucide-react';
 import { categories, categoryPath, games } from '../games/catalog';
 import { difficultyFor, difficultyName } from '../games/engine';

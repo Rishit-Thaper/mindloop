@@ -1,5 +1,9 @@
+import { TextLink } from '../components/Action';
+import { AvatarPicker } from '../components/AvatarPicker';
+import { usernameError } from '../services/repository';
 import { useState } from 'react';
-import { Link,useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { Award,Bookmark,ChartNoAxesCombined,ChevronRight,Flame,Leaf,Settings,Share2,Zap } from 'lucide-react';
 import { Avatar,Bar,Coin,Empty,Header,Modal,shareText,SymbolIcon } from '../components/ui';
 import { gameInfo } from '../games/catalog';
@@ -25,7 +29,7 @@ export function Profile(){
   return <div className="page">
     <Header title="Your profile" actions={<Link to="/settings" className="icon-button" aria-label="Settings"><Settings size={21}/></Link>}/>
     <section className="panel profile-card"><div className={'profile-cover '+(state.activeRewards.includes('profile')?'violet':profile.theme)}><div className="profile-cover-shape"/><span className="pill"><Zap size={15} fill="currentColor"/> Level {level}</span></div>
-      <div className="profile-info"><div className="profile-top"><Avatar src={profile.avatar} name={profile.name} size={88} theme={state.activeRewards.includes('avatar')?'prism':profile.theme}/><Link className="button soft" to="/profile/edit">Edit profile</Link></div><h2>{profile.name}</h2><p className="muted">@{profile.handle}</p><p>{profile.bio||'Your journal of small wins.'}</p><div className="inline profile-social"><strong>{profile.id==='demo'?128:0} <span>followers</span></strong><strong>{state.followed.length} <span>following</span></strong></div>{profile.id==='demo'&&<Link to="/welcome" className="text-action">Create your own profile <ChevronRight size={15}/></Link>}</div>
+      <div className="profile-info"><div className="profile-top"><Avatar src={profile.avatar} name={profile.name} size={88} theme={state.activeRewards.includes('avatar')?'prism':profile.theme}/><TextLink to="/profile/edit" className="profile-edit-link">Edit profile</TextLink></div><h2>{profile.name}</h2><p className="muted">@{profile.handle}</p><p>{profile.bio||'Your journal of small wins.'}</p><div className="inline profile-social"><strong>{profile.id==='demo'?128:0} <span>followers</span></strong><strong>{state.followed.length} <span>following</span></strong></div>{profile.id==='demo'&&<Link to="/welcome" className="text-action">Create your own profile <ChevronRight size={15}/></Link>}</div>
       <div className="profile-stats"><div><strong>{state.wins.length}</strong><small>Challenges</small></div><div><strong>{currentStreak(state)} <Flame size={16}/></strong><small>Current streak</small></div><div><strong>{longestStreak(state)}</strong><small>Longest streak</small></div><div><strong>{state.xp.toLocaleString()}</strong><small>Total XP</small></div><div><strong>{redirected*3}m</strong><small>Est. time reclaimed</small></div></div>
     </section>
     <nav className="profile-shortcuts" aria-label="Your practice">
@@ -48,13 +52,15 @@ const avatarThemes: Record<string,string> = {
 export function EditProfile(){
   const {state,update,toast}=useStore();
   const [draft,setDraft]=useState(state.profile);
-  return <div className="page narrow"><Header title="Edit profile" back="/profile"/><form className="panel block form-stack" onSubmit={e=>{e.preventDefault();if(!draft.name.trim()||!draft.handle.trim())return;update(s=>({...s,profile:{...draft,name:draft.name.trim(),handle:draft.handle.trim()}}));toast('Profile updated')}}>
+  const [error,setError]=useState('');
+  return <div className="page narrow"><Header title="Edit profile" back="/profile"/><form className="panel block form-stack" onSubmit={e=>{e.preventDefault();if(!draft.name.trim()||!draft.handle.trim())return;const issue=usernameError(draft.handle,state.profile.id);if(issue){setError(issue);return}update(s=>({...s,profile:{...draft,name:draft.name.trim(),handle:draft.handle.trim()}}));toast('Profile updated')}}>
     <div className="inline"><Avatar src={draft.avatar} name={draft.name} size={65} theme={draft.theme}/><strong>Profile photo</strong></div>
-    <div className="avatar-options">{people.map(p=><button key={p.id} type="button" aria-label={'Select '+p.name+' avatar'} aria-pressed={draft.avatar===p.avatar} onClick={()=>setDraft({...draft,avatar:p.avatar})}><Avatar src={p.avatar} name={p.name} size={40}/></button>)}</div>
+    <AvatarPicker value={draft.avatar} onChange={avatar=>setDraft({...draft,avatar})}/>
     <label>Display name<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} required maxLength={40}/></label>
-    <label>Username<input value={draft.handle} onChange={e=>setDraft({...draft,handle:e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g,'')})} required pattern="[a-z0-9_.]{2,24}" maxLength={24}/></label>
+    <label>Username<input value={draft.handle} onChange={e=>{setError('');setDraft({...draft,handle:e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g,'')})}} required pattern="[a-z0-9_.]{2,24}" maxLength={24}/></label>
     <label>Bio<textarea value={draft.bio} onChange={e=>setDraft({...draft,bio:e.target.value})} maxLength={150} rows={3}/></label>
     <fieldset><legend>Avatar theme</legend><div className="chips">{['mint','violet','rose','blue','gold',...(state.activeRewards.includes('avatar')?['prism']:[])].map(t=><button type="button" className={draft.theme===t?'active':''} key={t} aria-pressed={draft.theme===t} onClick={()=>setDraft({...draft,theme:t})}>{avatarThemes[t]}</button>)}</div></fieldset>
+    {error&&<p className="error-text" role="alert">{error}</p>}
     <button className="button primary" type="submit">Save changes</button>
   </form></div>;
 }

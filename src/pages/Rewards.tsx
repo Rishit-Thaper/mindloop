@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link,useNavigate } from 'react-router-dom';
+import { AppLink as Link, useAppNavigate as useNavigate } from '../navigation/AppNavigation';
 import { ArrowUpRight,Check,ChevronRight,Crown,Flame,Gift,LockKeyhole,Shield,ShoppingBag,Trophy,Zap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Calendar } from '../components/Calendar';

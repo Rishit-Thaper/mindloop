@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, Flame, SlidersHorizontal, Zap } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { DailyBanner } from '../components/DailyBanner';
 import { GameCard } from '../components/GameLibrary';
 import { Coin, Modal } from '../components/ui';

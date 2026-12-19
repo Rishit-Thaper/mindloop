@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { LibraryArt } from './LibraryArt';
 
 type DailyBannerProps = {

@@ -1,5 +1,5 @@
 import { LockKeyhole, Play } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { gameInfo, type GameId } from '../games/catalog';
 import { difficultyFor, difficultyName } from '../games/engine';
 import { levelFor } from '../state/mock';

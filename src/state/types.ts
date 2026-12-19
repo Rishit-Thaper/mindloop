@@ -10,6 +10,7 @@ export type DailyRecord = {score:number;accuracy:number;elapsed:number;xp:number
 export type State = {
   profile:Profile; onboarding:Onboarding|null; preferences:Preferences;
   favoriteCategories?:Category[];
+  googleProfileReady?:boolean;
   xp:number; coins:number; wins:Result[]; claims:string[]; transactions:Transaction[];
   streakDays:string[]; protectedDays:string[]; daily:Record<string,DailyRecord>;
   inventory:Record<string,number>; unlockedGames:GameId[]; activeRewards:string[]; achievements:string[];

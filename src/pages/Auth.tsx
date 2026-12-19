@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link,useNavigate,useParams } from 'react-router-dom';
-import { ArrowLeft,ArrowRight,Check,Chrome,Mail,Smartphone,Sparkles,UserRound } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { AppLink as Link, useAppNavigate as useNavigate } from '../navigation/AppNavigation';
+import { ArrowLeft,ArrowRight,Check,Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Bar,Brand } from '../components/ui';
 import { categories,type Category } from '../games/catalog';
@@ -46,12 +47,13 @@ export function Auth(){
     }catch(e){setError(e instanceof Error?e.message:'Could not open your account. Try again.')}
     finally{setLoading(false)}
   }
-  function provider(kind:'Google'|'Apple'){
+  function signInWithGoogle(){
     try {
-      const id='simulation:'+kind.toLowerCase();
-      if(hasAccount(id)){move(id,!repository.load(id)?.onboarding);return}
-      createAccount(personal(id,kind==='Google'?'Taylor Reed':'Jamie Park',kind.toLowerCase()+'@mindloop.demo'));
-      toast(kind+' sign-in simulated');move(id,true);
+      const id='simulation:google';
+      if(!hasAccount(id))createAccount(personal(id,'Taylor Reed','google@mindloop.demo'));
+      const previous=repository.load(id);
+      select(id);
+      navigate(previous?.onboarding?'/home':previous?.googleProfileReady?'/onboarding':'/profile/setup',{replace:true});
     }catch(e){setError(e instanceof Error?e.message:'Could not create the demo account.')}
   }
   function guest(){
@@ -76,13 +78,13 @@ export function Auth(){
         {mode==='signup'?<Link className="text-action" to="/welcome/login">Log in instead</Link>:mode==='forgot'?<Link className="text-action" to="/welcome/login">Back to login</Link>:<Link className="text-action" to="/welcome/signup">Create account</Link>}
       </form>:<><p className="auth-description">Don’t quit scrolling. Change what you scroll.</p>
       <div className="auth-actions">
-        <button className="button soft" onClick={()=>provider('Google')}><Chrome size={19}/> Sign in with Google</button>
-        <button className="button soft" onClick={()=>provider('Apple')}><Smartphone size={19}/> Sign in with Apple</button>
-        <Link className="button soft" to="/welcome/login"><Mail size={19}/> Continue with email</Link>
-        <Link className="button primary" to="/welcome/signup">Create account <ArrowRight size={17}/></Link>
-        <button className="button subtle" onClick={guest}><UserRound size={17}/> Continue as guest</button>
-        <button className="text-action demo-button" onClick={()=>move('demo',false)}>Explore populated demo</button>
-      </div>{error&&<p className="error-text" role="alert">{error}</p>}<small className="muted">Sign-in is simulated and stored on this device.</small></>}
+        <button className="button primary" onClick={signInWithGoogle}><span className="provider-mark" aria-hidden="true">G</span> Continue with Google</button>
+        <div className="auth-secondary">
+          <button className="text-action" onClick={guest}>Continue as guest</button>
+          <Link className="text-action" to="/welcome/login">Continue with email</Link>
+          <button className="text-action" onClick={()=>move('demo',false)}>Explore demo</button>
+        </div>
+      </div>{error&&<p className="error-text" role="alert">{error}</p>}<small className="muted">Google sign-in is simulated in this prototype.</small></>}
       </motion.div>
       <footer className="auth-footer"><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link></footer>
     </div></main>

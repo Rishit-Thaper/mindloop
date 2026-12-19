@@ -1,4 +1,4 @@
-import { demoProfile,initialState } from '../state/mock';
+import { demoProfile,initialState,people } from '../state/mock';
 import type { Profile,State } from '../state/types';
 export interface StateRepository {
   load(id:string):State|null;
@@ -55,4 +55,12 @@ export function resetLocalPassword(email:string,proof:string) {
   const data=accounts();
   if(!data[id])throw new Error('No email account was found on this device.');
   write('accounts',{...data,[id]:{...data[id],proof}});
+}
+
+export function usernameError(handle:string,accountId:string):string {
+  if(!/^[a-z0-9_.]{2,24}$/.test(handle))return 'Use 2–24 letters, numbers, dots, or underscores.';
+  const occupied = people.some(person=>person.handle===handle && !(accountId==='demo' && person.handle===demoProfile.handle)) ||
+    Object.values(accounts()).some(account=>account.profile.id!==accountId &&
+      (repository.load(account.profile.id)?.profile.handle ?? account.profile.handle)===handle);
+  return occupied?'That username is already taken.':'';
 }

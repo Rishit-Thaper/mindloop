@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link,useNavigate } from 'react-router-dom';
+import { AppLink as Link, useAppNavigate as useNavigate } from '../navigation/AppNavigation';
 import { CalendarDays,Check,Clock3,Flame,Send,Target,Trophy } from 'lucide-react';
 import { Calendar } from '../components/Calendar';
 import { GameRound } from '../components/GameRound';

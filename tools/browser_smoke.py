@@ -72,12 +72,69 @@ def assert_width(page):
     assert page.locator("body").evaluate("e => e.scrollWidth === innerWidth")
 
 
+def check_navigation_and_google(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    route(page, "/home")
+    expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+    nav = page.get_by_role("navigation", name="Mobile navigation")
+    initial_length = page.evaluate("history.length")
+    for name, heading in (("Feed", "Feed"), ("Ranks", "Leaderboard"), ("Profile", "Your profile"), ("Home", "Your games")):
+        nav.get_by_role("link", name=name, exact=True).tap()
+        expect(page.get_by_role("heading", name=heading, level=1)).to_be_visible()
+    assert page.evaluate("history.length") == initial_length
+
+    page.get_by_role("link", name="More Memory games").tap()
+    expect(page.get_by_role("heading", name="Memory", exact=True, level=1)).to_be_visible()
+    page.get_by_role("link", name="Visual Memory", exact=False).filter(has=page.get_by_role("heading", name="Visual Memory", exact=True)).tap()
+    expect(page.get_by_role("heading", name="Visual Memory", exact=True, level=1)).to_be_visible()
+    assert page.evaluate("history.length") == initial_length + 1
+    page.go_back(wait_until="domcontentloaded")
+    expect(page.get_by_role("heading", name="Your games", level=1)).to_be_visible()
+
+    page.get_by_role("link", name="More Memory games").tap()
+    nav.get_by_role("link", name="Profile", exact=True).tap()
+    expect(page.get_by_role("heading", name="Your profile", level=1)).to_be_visible()
+    assert page.evaluate("history.length") == initial_length + 1
+    edit = page.get_by_role("link", name="Edit profile", exact=True)
+    assert "button" not in (edit.get_attribute("class") or "").split()
+    edit.tap()
+    expect(page.get_by_role("heading", name="Edit profile", level=1)).to_be_visible()
+    page.get_by_role("link", name="Go back", exact=True).tap()
+    expect(page.get_by_role("heading", name="Your profile", level=1)).to_be_visible()
+    page.get_by_role("link", name="Settings", exact=True).tap()
+    page.get_by_role("link", name="Design system", exact=True).tap()
+    expect(page.get_by_role("heading", name="MindLoop design system")).to_be_visible()
+    page.get_by_role("button", name="Open sample dialog").tap()
+    expect(page.get_by_role("dialog", name="Sample dialog")).to_be_visible()
+    page.get_by_role("button", name="Done", exact=True).tap()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    route(page, "/welcome")
+    page.get_by_role("button", name="Continue with Google").tap()
+    expect(page.get_by_role("heading", name="Make it yours")).to_be_visible()
+    page.get_by_role("textbox", name="Username").fill("alexm")
+    page.get_by_role("button", name="Continue", exact=True).tap()
+    expect(page.get_by_role("alert")).to_contain_text("already taken")
+    page.get_by_role("textbox", name="Username").fill("orbit.player")
+    page.get_by_role("button", name="Ghost", exact=True).tap()
+    page.get_by_role("button", name="Continue", exact=True).tap()
+    expect(page.get_by_role("heading", name="What’s your primary goal?")).to_be_visible()
+    profile = persisted(page)["profile"]
+    assert profile["handle"] == "orbit.player" and profile["avatar"].endswith("loop-ghost.svg")
+    route(page, "/welcome")
+    page.get_by_role("button", name="Continue with Google").tap()
+    expect(page.get_by_role("heading", name="What’s your primary goal?")).to_be_visible()
+    assert_width(page)
+    page.close()
+    print("Navigation, design system, and Google profile setup passed")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("MINDLOOP_CHROMIUM", "/usr/bin/chromium"),
             args=["--no-sandbox"],
         )
+        check_navigation_and_google(browser)
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page.set_default_timeout(9000)
         errors = []

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { AppLink as Link } from '../navigation/AppNavigation';
 import { Bookmark,Heart,MessageCircle,MoreHorizontal,Send } from 'lucide-react';
 import { Avatar,Empty,Header,Modal,shareText,SymbolIcon } from '../components/ui';
 import { feed,people } from '../state/mock';
