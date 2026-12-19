@@ -20,7 +20,79 @@
   font-size: .91rem;
   padding-left: var(--space-3);
 }
-.auth-choice .auth-actions { display: grid; gap: var(--space-2); }
+/* The welcome content stays above the pet while it travels along the edges. */
+.welcome {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: max(88px, calc(env(safe-area-inset-top) + 65px)) 22px max(76px, calc(env(safe-area-inset-bottom) + 62px));
+  overflow: hidden;
+  background: var(--bg);
+}
+.welcome-brand {
+  position: absolute;
+  z-index: 2;
+  top: max(24px, calc(env(safe-area-inset-top) + 16px));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.welcome-content {
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 560px);
+  gap: var(--space-4);
+  text-align: center;
+  pointer-events: none;
+}
+.welcome-content h1 {
+  font-size: clamp(2.7rem, 10.6vw, 6.3rem);
+  font-weight: 850;
+  line-height: .91;
+  letter-spacing: -.076em;
+}
+.welcome-content h1 span { display: block; }
+.welcome-actions {
+  display: grid;
+  gap: var(--space-2);
+  width: min(100%, 272px);
+  margin-top: var(--space-2);
+  pointer-events: auto;
+}
+.welcome-actions .button { min-height: 46px; }
+.welcome-actions .button.subtle { background: var(--bg); }
+.welcome-content small { font-size: .7rem; }
+.welcome-pet-track {
+  position: absolute;
+  z-index: 1;
+  inset: max(66px, calc(env(safe-area-inset-top) + 56px))
+    max(52px, calc(env(safe-area-inset-right) + 48px))
+    max(63px, calc(env(safe-area-inset-bottom) + 50px))
+    max(52px, calc(env(safe-area-inset-left) + 48px));
+  pointer-events: none;
+}
+.welcome-pet {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: clamp(72px, 18vw, 96px);
+  aspect-ratio: 6 / 5;
+  border-radius: 19px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.welcome-pet img { width: 100%; height: auto; pointer-events: none; }
+@media (max-height: 550px) {
+  .welcome { padding-block: 62px 28px; }
+  .welcome-brand { top: max(13px, env(safe-area-inset-top)); }
+  .welcome-content { gap: var(--space-2); }
+  .welcome-content h1 { font-size: clamp(2.45rem, 8dvh, 4rem); }
+  .welcome-pet { width: 65px; }
+  .welcome-pet-track { inset-block: 47px 40px; }
+}
 .guest-gate {
   display: grid;
   justify-items: center;

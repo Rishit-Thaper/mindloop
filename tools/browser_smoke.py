@@ -80,11 +80,42 @@ def seed_demo_session(page):
     """)
 
 
+def check_welcome_pet(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    route(page, "/welcome")
+    expect(page.get_by_role("heading", name="Make every scroll count.")).to_be_visible()
+    expect(page.locator(".onboarding-card")).to_have_count(0)
+    pet = page.get_by_role("button", name="Make Loop hop")
+    expect(pet).to_have_attribute("data-corner", "top-left")
+    pet.tap()
+    expect(pet).to_have_attribute("data-corner", "top-right")
+    page.wait_for_function("el => el.getBoundingClientRect().left > innerWidth / 2", arg=pet.element_handle())
+    expect(pet).to_have_attribute("data-corner", "bottom-right", timeout=6500)
+    page.wait_for_function("el => el.getBoundingClientRect().top > innerHeight / 2", arg=pet.element_handle())
+    pet.tap()
+    expect(pet).to_have_attribute("data-corner", "bottom-left")
+    assert_width(page)
+    page.close()
+
+    reduced = browser.new_page(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
+    reduced.clock.install()
+    route(reduced, "/welcome")
+    pet = reduced.get_by_role("button", name="Make Loop hop")
+    expect(pet).to_have_attribute("data-corner", "top-left")
+    reduced.clock.fast_forward(4000)
+    expect(pet).to_have_attribute("data-corner", "top-left")
+    pet.click()
+    expect(pet).to_have_attribute("data-corner", "top-right")
+    assert_width(reduced)
+    reduced.close()
+    print("Full-screen welcome, automatic hops, tap, and reduced motion passed")
+
+
 def check_guest_access(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     route(page, "/daily")
     expect(page.get_by_role("heading", name="Make every scroll count.")).to_be_visible()
-    expect(page.get_by_role("button")).to_have_count(2)
+    expect(page.get_by_role("group", name="Continue to MindLoop").get_by_role("button")).to_have_count(2)
     expect(page.get_by_role("button", name="Continue with Google", exact=True)).to_be_visible()
     route(page, "/welcome/login")
     expect(page.get_by_role("button", name="Continue as guest", exact=True)).to_be_visible()
@@ -201,6 +232,7 @@ def main():
             executable_path=os.environ.get("MINDLOOP_CHROMIUM", "/usr/bin/chromium"),
             args=["--no-sandbox"],
         )
+        check_welcome_pet(browser)
         check_guest_access(browser)
         check_navigation_and_google(browser)
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)

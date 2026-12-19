@@ -3,6 +3,7 @@ import { useAppNavigate as useNavigate } from '../navigation/AppNavigation';
 import { ArrowLeft,ArrowRight,Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Bar,Brand } from '../components/ui';
+import { WelcomePet } from '../components/WelcomePet';
 import { categories,type Category } from '../games/catalog';
 import { createAccount,hasAccount,repository } from '../services/repository';
 import { native } from '../services/native';
@@ -18,7 +19,7 @@ const googleProfile = {
 
 export function Auth(){
   const navigate=useNavigate();
-  const {select}=useStore();
+  const {select,state}=useStore();
   const [error,setError]=useState('');
 
   function signInWithGoogle(){
@@ -37,13 +38,14 @@ export function Auth(){
     navigate('/home',{replace:true});
   }
 
-  return <main className="onboarding">
-    <div className="onboarding-card panel auth-choice">
-      <Brand linked={false}/>
-      <div><h1>Make every scroll count.</h1><p>Sign in to compete and earn rewards, or jump straight into practice.</p></div>
-      <div className="auth-actions">
+  return <main className="welcome">
+    <div className="welcome-brand"><Brand linked={false}/></div>
+    <WelcomePet reduceMotion={state.preferences.reduced}/>
+    <div className="welcome-content">
+      <h1>Make every <span>scroll count.</span></h1>
+      <div className="welcome-actions" role="group" aria-label="Continue to MindLoop">
         <button className="button primary" onClick={signInWithGoogle}><span className="provider-mark" aria-hidden="true">G</span> Continue with Google</button>
-        <button className="button soft" onClick={continueAsGuest}>Continue as guest</button>
+        <button className="button subtle" onClick={continueAsGuest}>Continue as guest</button>
       </div>
       {error&&<p className="error-text" role="alert">{error}</p>}
       <small className="muted">Google sign-in is simulated in this prototype.</small>
