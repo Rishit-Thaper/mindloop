@@ -13,7 +13,7 @@ npm run dev
 
 Open the URL printed by Vite. `npm run build` type-checks and creates the production site in `dist/`. `npm test` runs the game and state tests.
 
-New visitors can continue with simulated Google sign-in or play as a guest. Signed-in Home shows streak, XP, MindCoins, the daily workout, and one game per selected category. Guests can browse and play practice games. Practice rounds in guest mode do not save results, streaks, achievements, XP, or MindCoins. Use **More** to browse a category.
+New visitors can continue with simulated Google sign-in or play as a guest. Signed-in Home shows streak, XP, MindCoins, the daily workout, and one game per selected category. Guests can browse and play practice games. The full tab bar stays visible, with a sign-in prompt on members-only screens. Practice rounds in guest mode do not save results, streaks, achievements, XP, or MindCoins. Use **More** to browse a category.
 
 ## Play and progression
 

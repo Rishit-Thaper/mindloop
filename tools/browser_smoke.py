@@ -91,16 +91,27 @@ def check_guest_access(browser):
     page.get_by_role("button", name="Continue as guest", exact=True).tap()
     expect(page.get_by_role("heading", name="Your games")).to_be_visible()
     nav = page.get_by_role("navigation", name="Mobile navigation")
-    expect(nav.get_by_role("link")).to_have_count(2)
-    expect(nav.get_by_role("link", name="Home", exact=True)).to_be_visible()
-    expect(nav.get_by_role("link", name="Play", exact=True)).to_be_visible()
+    expect(nav.get_by_role("link")).to_have_count(5)
     expect(page.locator(".home-stats, .daily-banner")).to_have_count(0)
-    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    for label, heading in (("Feed", "Sign in to see the feed"), ("Ranks", "Sign in to compete"), ("Profile", "Make a profile with Loop")):
+        nav.get_by_role("link", name=label, exact=True).tap()
+        expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+        expect(page.get_by_role("img", name="Loop, the MindLoop pet")).to_be_visible()
+        expect(nav.get_by_role("link")).to_have_count(5)
+    page.get_by_role("link", name="Sign in", exact=True).tap()
+    expect(page.get_by_role("button", name="Continue with Google", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Continue as guest", exact=True).tap()
+    expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+
     for path in ("/daily", "/daily/play", "/daily/results", "/multiplayer", "/leaderboard",
-                 "/feed", "/profile", "/profile/edit", "/streak", "/shop", "/notifications", "/boss", "/onboarding"):
+                 "/feed", "/profile", "/profile/edit", "/streak", "/shop", "/notifications", "/boss"):
         route(page, path)
-        expect(page).to_have_url(f"{URL}/#/home")
-        expect(page.get_by_role("heading", name="Your games")).to_be_visible()
+        expect(page).to_have_url(f"{URL}/#{path}")
+        expect(page.locator(".guest-gate")).to_be_visible()
+        expect(page.locator(".game-round, .post, .profile-card, .podium")).to_have_count(0)
+    route(page, "/onboarding")
+    expect(page).to_have_url(f"{URL}/#/profile")
+    expect(page.locator(".guest-gate")).to_be_visible()
 
     route(page, "/category/memory")
     expect(page.get_by_role("heading", name="Memory", exact=True, level=1)).to_be_visible()

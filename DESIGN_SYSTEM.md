@@ -23,7 +23,7 @@ Use the system sans-serif stack. Page titles are roughly 32–60 px depending on
 - Use a high-contrast primary button for the main decision, such as **Continue with Google**, **Start workout**, or **Save changes**. Use `TextLink` or `TextButton` for account and secondary actions, including **Edit profile**.
 - Use `Header` for titles and meaningful back destinations. Keep the mobile top bar to the brand and notifications. The five tabs use a bottom bar on mobile and a side rail on desktop.
 - Use `GameCard` with original flat artwork from `LibraryArt` for game discovery. The card opens the game details and its play control starts a round directly.
-- Use `AvatarPicker` for account creation and profile editing. Orbit, Bolt, Pixel, Moon, Echo, Comet, Ghost, and Tempo are built-in character avatars. Existing photo avatars stay readable.
+- Use `AvatarPicker` for account creation and profile editing. Orbit, Bolt, Pixel, Moon, Echo, Comet, Ghost, and Tempo are built-in character avatars. Existing photo avatars stay readable. Loop is the monochrome pet for guest sign-in states. Keep the tab bar visible behind those prompts and respect reduced motion.
 - Use semantic form labels, inline validation, focus rings, clear pressed states, and descriptive labels for icon-only controls. Use `Modal` for one decision and restore focus on close. Use `Empty` to explain a missing result and offer a useful action.
 - Keep motion short. The timing scale is 140 ms for controls and 220 ms for screen effects, with reduced-motion preferences respected. Let play feedback and progress take visual priority.
 

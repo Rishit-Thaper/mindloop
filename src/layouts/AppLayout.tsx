@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { AppLink as Link } from '../navigation/AppNavigation';
+import { GuestGate } from '../navigation/AccessGate';
 import { Bell, Gamepad2, House, Layers, Settings, Trophy, UserRound } from 'lucide-react';
 import { Avatar, Brand, LevelDialog } from '../components/ui';
 import { useStore } from '../state/store';
@@ -16,17 +17,16 @@ const mainNav = [
 export function Layout() {
   const { state, access } = useStore();
   const guest = access==='guest';
-  const navigation = guest ? mainNav.filter(item=>item.to==='/home'||item.to==='/play') : mainNav;
   const { pathname, search } = useLocation();
-  const unread = state.notices.filter((notice) => !notice.read).length;
-  const gameRoute = ['/play', '/daily/play', '/boss'].includes(pathname);
+  const unread = guest ? 0 : state.notices.filter((notice) => !notice.read).length;
+  const gameRoute = pathname === '/play' || (!guest && ['/daily/play', '/boss'].includes(pathname));
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname, search]);
 
   return (
-    <div className={'app-shell ' + (gameRoute ? 'playing ' : '') + (guest ? 'guest-shell' : '')}>
+    <div className={'app-shell ' + (gameRoute ? 'playing ' : '')}>
       <a href="#main-content" className="skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById('main-content')?.focus();
@@ -34,17 +34,17 @@ export function Layout() {
       <aside className="sidebar">
         <div className="sidebar-top"><Brand /></div>
         <nav aria-label="Main navigation" className="side-nav">
-          {navigation.map(({ to, label, Icon }) => (
+          {mainNav.map(({ to, label, Icon }) => (
             <Link key={to} to={to} className={pathname===to?'active':undefined} aria-current={pathname===to?'page':undefined}><Icon size={20} /><span>{label}</span></Link>
           ))}
         </nav>
-        {!guest&&<div className="sidebar-account">
+        <div className="sidebar-account">
           <Link to="/profile" className="account-link">
-            <Avatar src={state.profile.avatar} name={state.profile.name} size={34} />
-            <span><strong>{state.profile.name}</strong><small>{state.profile.id === 'demo' ? 'Demo profile' : '@' + state.profile.handle}</small></span>
+            <Avatar src={guest ? "/loop-pet.svg" : state.profile.avatar} name={state.profile.name} size={34} />
+            <span><strong>{guest?'Guest':state.profile.name}</strong><small>{guest?'Practice':state.profile.id === 'demo' ? 'Demo profile' : '@' + state.profile.handle}</small></span>
           </Link>
           <Link to="/settings" className="icon-button" aria-label="Settings"><Settings size={19} /></Link>
-        </div>}
+        </div>
       </aside>
 
       <div className="workspace">
@@ -52,15 +52,15 @@ export function Layout() {
           <div className="topbar-inner">
             <Brand small />
             <div className="top-actions">
-              {guest?<Link className="text-action guest-sign-in" to="/welcome">Sign in</Link>:<Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>}
+              <Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>
             </div>
           </div>
         </header>
-        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={<div className="route-skeleton" role="status" aria-label="Loading page"><span/><span/><span/></div>}><Outlet /></Suspense></main>
+        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={<div className="route-skeleton" role="status" aria-label="Loading page"><span/><span/><span/></div>}><GuestGate /></Suspense></main>
       </div>
 
       <nav className="bottom-nav" aria-label="Mobile navigation">
-        {navigation.map(({ to, label, Icon }) => (
+        {mainNav.map(({ to, label, Icon }) => (
           <Link key={to} to={to} className={(to==='/play'?'center-play ':'')+(pathname===to?'active':'')} aria-current={pathname===to?'page':undefined}>
             <span><Icon size={22} /></span><small>{label}</small>
           </Link>
