@@ -1,6 +1,6 @@
 # MindLoop
 
-MindLoop is a mobile-first social brain-game and intentional scrolling prototype. It runs entirely in the browser.
+MindLoop is a mobile-first social brain-game and intentional scrolling prototype. The Vite app runs in the browser. The Next.js API and Supabase migrations are in development alongside it.
 
 ## Run locally
 
@@ -36,6 +36,6 @@ Auth providers and password recovery are local. Social players, following, comme
 
 Use the Vite production output as Capacitor’s `webDir`. Hash routes work with a static app shell. Implement the interface in `src/services/native.ts` with a Capacitor plugin registered on Android and iOS. Keep the web implementation as a fallback. Native usage permissions, device activity events, and any restriction or interruption UI are separate platform work. Feature availability depends on Android usage access and the iOS Screen Time frameworks, entitlements, and user authorization. Only sync native data when the user opts in.
 
-Replace the browser repository and local account helpers with an authenticated service adapter. For an asynchronous backend, load the state snapshot before rendering the protected routes and apply optimistic updates with reconciliation. Keep puzzle generation and presentation client-side. Validate scored results server-side and record each reward with a unique receipt in the same database transaction as the updated balance. Scope account, inventory, and transaction rows with Supabase Row Level Security. Upload published achievement assets separately if social profiles become shared across devices.
+The [backend guide](backend/README.md) covers the database-backed question bank, Google sign-in, verified rounds, Brain Duel, and MindCoin challenges. When the app adopts the API, load the session snapshot once, keep the shell interactive, and prefetch practice packs. Render gameplay locally. The database owns scored results, balances, and reward receipts.
 
 The [design system](DESIGN_SYSTEM.md) covers the in-app component guide, navigation behavior, and the plan for keeping interactions fast with Supabase.
