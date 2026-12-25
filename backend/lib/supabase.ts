@@ -22,7 +22,11 @@ export async function database() {
   const { url, key } = config();
   const jar = await cookies();
   return createServerClient(url, key, {
-    cookieOptions: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' },
+    cookieOptions: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    },
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (entries) => {

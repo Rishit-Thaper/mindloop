@@ -1,0 +1,188 @@
+// Source of truth for table structure across public and private PostgreSQL schemas.
+// RLS policies, grants, CHECK constraints, partial indexes, auth.users FKs, and PL/pgSQL RPC
+// functions live in backend/prisma/migrations/*/migration.sql and are applied via:
+//   npm run db:deploy --prefix backend
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["public", "private"]
+}
+
+model Profile {
+  id           String   @id @db.Uuid
+  username     String   @unique
+  avatar       String
+  displayName  String   @map("display_name")
+  bio          String   @default("")
+  discoverable Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  totals            PlayerTotal?
+  ledgerEntries     LedgerEntry[]
+  days              PlayerDay[]
+  notifications     Notification[]
+  hostedRooms       Competition[]  @relation("CompetitionHost")
+  joinedRooms       Competition[]  @relation("CompetitionGuest")
+  wonRooms          Competition[]  @relation("CompetitionWinner")
+  rounds            Round[]
+  duelRequests      DuelRequest[]
+
+  @@map("profiles")
+  @@schema("public")
+}
+
+model Game {
+  id          String @id
+  name        String
+  category    String
+  description String
+  unlockLevel Int    @default(1) @map("unlock_level")
+  scored      Boolean @default(false)
+
+  questions    Question[]
+  competitions Competition[]
+
+  @@map("games")
+  @@schema("public")
+}
+
+model Question {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gameId      String   @map("game_id")
+  difficulty  Int      @db.SmallInt
+  pool        String
+  fingerprint String   @unique
+  payload     Json
+  answer      Json
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  game   Game    @relation(fields: [gameId], references: [id])
+  rounds Round[]
+
+  @@map("questions")
+  @@schema("private")
+}
+
+model PlayerTotal {
+  playerId String @id @map("player_id") @db.Uuid
+  xp       Int    @default(0)
+  coins    Int    @default(0)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@map("player_totals")
+  @@schema("public")
+}
+
+model LedgerEntry {
+  playerId  String   @map("player_id") @db.Uuid
+  reason    String
+  reference String
+  xpDelta   Int      @default(0) @map("xp_delta")
+  coinDelta Int      @default(0) @map("coin_delta")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, reason, reference])
+  @@index([playerId, createdAt(sort: Desc)], map: "ledger_player_time_idx")
+  @@map("ledger_entries")
+  @@schema("public")
+}
+
+model PlayerDay {
+  playerId     String   @map("player_id") @db.Uuid
+  day          DateTime @db.Date
+  eligibleWins Int      @default(0) @map("eligible_wins")
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, day])
+  @@map("player_days")
+  @@schema("public")
+}
+
+model Notification {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerId  String    @map("player_id") @db.Uuid
+  kind      String
+  reference String    @db.Uuid
+  data      Json      @default("{}")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@unique([playerId, kind, reference])
+  @@index([playerId, createdAt(sort: Desc)], map: "notifications_player_idx")
+  @@map("notifications")
+  @@schema("public")
+}
+
+model Competition {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind        String
+  status      String
+  gameId      String    @map("game_id")
+  difficulty  Int       @db.SmallInt
+  hostId      String    @map("host_id") @db.Uuid
+  guestId     String?   @map("guest_id") @db.Uuid
+  stake       Int       @default(0)
+  requestId   String    @map("request_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  startsAt    DateTime? @map("starts_at") @db.Timestamptz(6)
+  winnerId    String?   @map("winner_id") @db.Uuid
+  guestFunded Boolean   @default(false) @map("guest_funded")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  game         Game          @relation(fields: [gameId], references: [id])
+  host         Profile       @relation("CompetitionHost", fields: [hostId], references: [id])
+  guest        Profile?      @relation("CompetitionGuest", fields: [guestId], references: [id])
+  winner       Profile?      @relation("CompetitionWinner", fields: [winnerId], references: [id])
+  rounds       Round[]
+  duelRequests DuelRequest[]
+
+  @@unique([hostId, requestId])
+  @@index([hostId, createdAt(sort: Desc)], map: "competition_host_idx")
+  @@index([guestId, createdAt(sort: Desc)], map: "competition_guest_idx")
+  @@map("competitions")
+  @@schema("private")
+}
+
+model Round {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerId      String    @map("player_id") @db.Uuid
+  questionId    String    @map("question_id") @db.Uuid
+  competitionId String?   @map("competition_id") @db.Uuid
+  requestId     String?   @map("request_id") @db.Uuid
+  opensAt       DateTime? @map("opens_at") @db.Timestamptz(6)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  submittedAt   DateTime? @map("submitted_at") @db.Timestamptz(6)
+  elapsedMs     Int?      @map("elapsed_ms")
+  correct       Boolean?
+  score         Int?
+
+  player      Profile      @relation(fields: [playerId], references: [id])
+  question    Question     @relation(fields: [questionId], references: [id])
+  competition Competition? @relation(fields: [competitionId], references: [id])
+
+  @@unique([playerId, questionId])
+  @@unique([playerId, requestId])
+  @@unique([competitionId, playerId])
+  @@map("rounds")
+  @@schema("private")
+}
+
+model DuelRequest {
+  playerId      String @map("player_id") @db.Uuid
+  requestId     String @map("request_id") @db.Uuid
+  competitionId String @map("competition_id") @db.Uuid
+
+  player      Profile     @relation(fields: [playerId], references: [id])
+  competition Competition @relation(fields: [competitionId], references: [id])
+
+  @@id([playerId, requestId])
+  @@map("duel_requests")
+  @@schema("private")
+}

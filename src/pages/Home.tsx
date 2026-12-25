@@ -12,15 +12,30 @@ import { dayKey } from '../utils/date';
 
 export function Home() {
   const { state, update, access } = useStore();
-  const guest=access==='guest';
+  const guest = access === 'guest';
   const picks = favoriteCategories(state);
   const [draft, setDraft] = useState<Category[] | null>(null);
   const finishedDaily = Boolean(state.daily[dayKey()]);
   const streak = currentStreak(state);
   const stats = [
-    { to: '/streak', icon: <Flame size={16} />, value: streak.toLocaleString(), label: 'Day streak' },
-    { to: '/progress', icon: <Zap size={16} />, value: state.xp.toLocaleString(), label: 'Total XP' },
-    { to: '/shop', icon: <Coin size={16} />, value: state.coins.toLocaleString(), label: 'MindCoins' },
+    {
+      to: '/streak',
+      icon: <Flame size={16} />,
+      value: streak.toLocaleString(),
+      label: 'Day streak',
+    },
+    {
+      to: '/progress',
+      icon: <Zap size={16} />,
+      value: state.xp.toLocaleString(),
+      label: 'Total XP',
+    },
+    {
+      to: '/shop',
+      icon: <Coin size={16} />,
+      value: state.coins.toLocaleString(),
+      label: 'MindCoins',
+    },
   ];
 
   function saveCategories() {
@@ -34,40 +49,57 @@ export function Home() {
       <header className="library-heading">
         <h1>Your games</h1>
         <div className="library-actions">
-          <button className="icon-button" aria-label="Choose game categories" onClick={() => setDraft([...picks])}><SlidersHorizontal size={20} /></button>
+          <button
+            className="icon-button"
+            aria-label="Choose game categories"
+            onClick={() => setDraft([...picks])}
+          >
+            <SlidersHorizontal size={20} />
+          </button>
         </div>
       </header>
 
-      {!guest&&<>
-      <nav className="home-stats" aria-label="Your progress">
-        {stats.map(({ to, icon, value, label }) => (
-          <Link key={to} to={to} className="home-stat">
-            <span aria-hidden="true" className="home-stat-icon">{icon}</span>
-            <span><strong>{value}</strong><small>{label}</small></span>
-          </Link>
-        ))}
-      </nav>
+      {!guest && (
+        <>
+          <nav className="home-stats" aria-label="Your progress">
+            {stats.map(({ to, icon, value, label }) => (
+              <Link key={to} to={to} className="home-stat">
+                <span aria-hidden="true" className="home-stat-icon">
+                  {icon}
+                </span>
+                <span>
+                  <strong>{value}</strong>
+                  <small>{label}</small>
+                </span>
+              </Link>
+            ))}
+          </nav>
 
-      <DailyBanner
-        heading="Daily challenge"
-        detail={finishedDaily ? 'Today’s workout is complete' : '3 games · About 3 min'}
-        to={finishedDaily ? '/daily/results' : '/daily'}
-        action={finishedDaily ? 'See results' : 'View challenge'}
-      />
-      </>}
+          <DailyBanner
+            heading="Daily challenge"
+            detail={finishedDaily ? 'Today’s workout is complete' : '3 games · About 3 min'}
+            to={finishedDaily ? '/daily/results' : '/daily'}
+            action={finishedDaily ? 'See results' : 'View challenge'}
+          />
+        </>
+      )}
 
       <div className="home-category-grid">
         {picks.map((category) => {
           const entries = games.filter((game) => game.category === category);
-          const playable = entries.filter((game) => canPlayGame(state,game));
-          const recent = guest ? undefined : state.wins.find((win) => playable.some((game) => game.id === win.game));
+          const playable = entries.filter((game) => canPlayGame(state, game));
+          const recent = guest
+            ? undefined
+            : state.wins.find((win) => playable.some((game) => game.id === win.game));
           const featured = recent?.game ?? playable[0]?.id ?? entries[0]?.id;
           if (!featured) return null;
           return (
             <section key={category} className="home-category" aria-label={category}>
               <div className="category-heading">
                 <h2>{category}</h2>
-                <Link to={categoryPath(category)} aria-label={'More ' + category + ' games'}>More <ChevronRight size={15} /></Link>
+                <Link to={categoryPath(category)} aria-label={'More ' + category + ' games'}>
+                  More <ChevronRight size={15} />
+                </Link>
               </div>
               <GameCard id={featured} />
             </section>
@@ -77,21 +109,31 @@ export function Home() {
 
       {draft && (
         <Modal title="Choose your categories" onClose={() => setDraft(null)}>
-          <div className="library-filters category-picker" role="group" aria-label="Game categories">
+          <div
+            className="library-filters category-picker"
+            role="group"
+            aria-label="Game categories"
+          >
             {categories.map((choice) => (
               <button
                 key={choice}
                 aria-pressed={draft.includes(choice)}
-                onClick={() => setDraft((current) => current?.includes(choice)
-                  ? current.filter((value) => value !== choice)
-                  : [...(current ?? []), choice])}
+                onClick={() =>
+                  setDraft((current) =>
+                    current?.includes(choice)
+                      ? current.filter((value) => value !== choice)
+                      : [...(current ?? []), choice],
+                  )
+                }
               >
                 {choice}
               </button>
             ))}
           </div>
           <div className="modal-actions">
-            <button className="button primary" onClick={saveCategories} disabled={!draft.length}>Save categories</button>
+            <button className="button primary" onClick={saveCategories} disabled={!draft.length}>
+              Save categories
+            </button>
           </div>
         </Modal>
       )}

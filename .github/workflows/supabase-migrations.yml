@@ -1,0 +1,87 @@
+name: Supabase Migrations
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/prisma.config.ts'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - '.github/workflows/supabase-migrations.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/prisma.config.ts'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - '.github/workflows/supabase-migrations.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-migrations-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Validate schema & run PostgreSQL tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Validate Prisma schema
+        run: npm run db:validate --prefix backend
+
+      - name: Run PGlite migration and integration tests
+        run: npm test --prefix backend
+
+  deploy:
+    name: Apply Prisma migrations to Supabase
+    needs: verify
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    env:
+      DIRECT_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Check SUPABASE_DIRECT_URL secret
+        run: |
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::Missing SUPABASE_DIRECT_URL secret. Add it under GitHub Repo Settings -> Secrets and variables -> Actions using your Supabase Direct connection or Session pooler PostgreSQL URI (port 5432)."
+            exit 1
+          fi
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Deploy pending Prisma migrations
+        run: npm run db:deploy --prefix backend
+
+      - name: Confirm migration status
+        run: npm run db:status --prefix backend

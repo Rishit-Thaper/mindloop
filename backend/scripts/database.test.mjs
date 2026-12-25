@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { demoBank, inserts } from './bank.ts';
 
 const db = await PGlite.create();
-const migrations = new URL('../../supabase/migrations/', import.meta.url);
+const migrations = new URL('../prisma/migrations/', import.meta.url);
 const alice = randomUUID();
 const bob = randomUUID();
 const stranger = randomUUID();
@@ -33,7 +33,7 @@ async function rpc(user, call, args = []) {
 }
 
 function hasCode(code) {
-  return error => error.code === code;
+  return (error) => error.code === code;
 }
 
 async function answerFor(round) {
@@ -44,26 +44,35 @@ async function answerFor(round) {
   return row.answer;
 }
 
-const submit = (user, round, answer) => rpc(user, 'public.submit_round($1,$2::jsonb)', [round.id, JSON.stringify(answer)]);
-const snapshot = user => rpc(user, 'public.player_snapshot()');
+const submit = (user, round, answer) =>
+  rpc(user, 'public.submit_round($1,$2::jsonb)', [round.id, JSON.stringify(answer)]);
+const snapshot = (user) => rpc(user, 'public.player_snapshot()');
 const roomDetail = (user, room) => rpc(user, 'public.competition_detail($1)', [room.id]);
-const respond = (user, room, action) => rpc(user, 'public.competition_action($1,$2)', [room.id, action]);
-const start = (user, requestId = randomUUID()) => rpc(user, "public.start_scored_practice('math',1::smallint,$1)", [requestId]);
-const stake = (amount, requestId = randomUUID()) => rpc(alice,
-  "public.invite_stake('bob','math',1::smallint,$1,$2)", [amount, requestId]);
+const respond = (user, room, action) =>
+  rpc(user, 'public.competition_action($1,$2)', [room.id, action]);
+const start = (user, requestId = randomUUID()) =>
+  rpc(user, "public.start_scored_practice('math',1::smallint,$1)", [requestId]);
+const stake = (amount, requestId = randomUUID()) =>
+  rpc(alice, "public.invite_stake('bob','math',1::smallint,$1,$2)", [amount, requestId]);
 
 before(async () => {
   // Only Supabase Auth's role and claim helpers are stubbed. The actual PostgreSQL
   // migrations, functions, grants, RLS, importer, and constraints run unmodified.
   await db.exec(
-    "create role anon; create role authenticated; create schema auth; " +
-    "create table auth.users(id uuid primary key); " +
-    "create function auth.jwt() returns jsonb language sql stable as $$ " +
-    "select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$; " +
-    "create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$; " +
-    "grant usage on schema auth to anon, authenticated;",
+    'create role anon; create role authenticated; create schema auth; ' +
+      'create table auth.users(id uuid primary key); ' +
+      'create function auth.jwt() returns jsonb language sql stable as $$ ' +
+      "select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$; " +
+      "create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$; " +
+      'grant usage on schema auth to anon, authenticated;',
   );
-  for (const file of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  const dirs = readdirSync(migrations, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const dir of dirs) {
+    await db.exec(readFileSync(new URL(dir + '/migration.sql', migrations), 'utf8'));
+  }
   await db.exec(inserts(demoBank()));
   await query('insert into auth.users values ($1),($2),($3)', [alice, bob, stranger]);
 });
@@ -77,11 +86,19 @@ test('guest gets a lightweight practice pack and cannot access scores, accounts,
     assert.ok(sample.question.options.includes(sample.question.answer));
     await assert.rejects(query('select * from private.questions'), hasCode('42501'));
     await assert.rejects(query('select public.player_snapshot()'), hasCode('42501'));
-    await assert.rejects(query("select public.queue_duel('math',1::smallint,gen_random_uuid())"), hasCode('42501'));
+    await assert.rejects(
+      query("select public.queue_duel('math',1::smallint,gen_random_uuid())"),
+      hasCode('42501'),
+    );
   });
-  await as('authenticated', alice, async () => {
-    await assert.rejects(query('select public.player_snapshot()'), hasCode('PT401'));
-  }, true);
+  await as(
+    'authenticated',
+    alice,
+    async () => {
+      await assert.rejects(query('select public.player_snapshot()'), hasCode('PT401'));
+    },
+    true,
+  );
 });
 
 test('account setup enforces usernames and member rows remain private', async () => {
@@ -129,7 +146,10 @@ test('stake invitation reveals a verified score, reserves both sides, and settle
   assert.equal((await snapshot(alice)).progress.coins, 5);
   await assert.rejects(roomDetail(bob, room), hasCode('PT404'));
 
-  await query("update private.rounds set opens_at = clock_timestamp() - interval '30 seconds' where id = $1", [room.round.id]);
+  await query(
+    "update private.rounds set opens_at = clock_timestamp() - interval '30 seconds' where id = $1",
+    [room.round.id],
+  );
   await submit(alice, room.round, await answerFor(room.round));
   const invited = await roomDetail(bob, room);
   assert.equal(invited.status, 'invited');
@@ -152,7 +172,9 @@ test('stake invitation reveals a verified score, reserves both sides, and settle
   assert.equal((await roomDetail(alice, room)).winnerId, bob);
   assert.equal((await snapshot(alice)).progress.coins, 5);
   assert.equal((await snapshot(bob)).progress.coins, 30);
-  const losses = await as('authenticated', alice, () => query("select * from public.notifications where kind = 'competition_result'"));
+  const losses = await as('authenticated', alice, () =>
+    query("select * from public.notifications where kind = 'competition_result'"),
+  );
   assert.equal(losses.length, 1);
   assert.equal(losses[0].data.winnerId, bob);
   await rpc(alice, 'public.mark_notification($1)', [losses[0].id]);
@@ -163,7 +185,10 @@ test('timing out an accepted stake refunds both players exactly once', async () 
   const room = await stake(4);
   await submit(alice, room.round, await answerFor(room.round));
   await respond(bob, room, 'accept');
-  await query("update private.competitions set expires_at = clock_timestamp() - interval '1 second' where id = $1", [room.id]);
+  await query(
+    "update private.competitions set expires_at = clock_timestamp() - interval '1 second' where id = $1",
+    [room.id],
+  );
   assert.equal((await query('select private.expire_competitions() as amount'))[0].amount, 1);
   assert.equal((await respond(bob, room, 'refresh')).status, 'expired');
   assert.equal((await query('select private.expire_competitions() as amount'))[0].amount, 0);
@@ -172,7 +197,8 @@ test('timing out an accepted stake refunds both players exactly once', async () 
 });
 
 test('Brain Duel pairs two members and opens the same question after a shared countdown', async () => {
-  const queue = (user, request = randomUUID()) => rpc(user, "public.queue_duel('logic',1::smallint,$1)", [request]);
+  const queue = (user, request = randomUUID()) =>
+    rpc(user, "public.queue_duel('logic',1::smallint,$1)", [request]);
   const waiting = await queue(alice);
   assert.equal(waiting.status, 'waiting');
   const request = randomUUID();
@@ -182,14 +208,21 @@ test('Brain Duel pairs two members and opens the same question after a shared co
   assert.equal(active.round.question, null);
   assert.equal((await queue(bob, request)).id, active.id);
   await assert.rejects(submit(bob, active.round, 'before the countdown'), hasCode('PT409'));
-  await query("update private.rounds set opens_at = clock_timestamp() - interval '1 second' where competition_id = $1", [active.id]);
+  await query(
+    "update private.rounds set opens_at = clock_timestamp() - interval '1 second' where competition_id = $1",
+    [active.id],
+  );
   const playerOne = (await roomDetail(alice, active)).round;
   const playerTwo = (await roomDetail(bob, active)).round;
   assert.deepEqual(playerOne.question, playerTwo.question);
   const answer = await answerFor(playerOne);
   await submit(alice, playerOne, answer);
   assert.equal((await roomDetail(bob, active)).players[0].submitted, true);
-  await submit(bob, playerTwo, playerTwo.question.options.find(option => option !== answer));
+  await submit(
+    bob,
+    playerTwo,
+    playerTwo.question.options.find((option) => option !== answer),
+  );
   assert.equal((await roomDetail(bob, active)).winnerId, alice);
   assert.equal((await snapshot(alice)).progress.coins, 25);
 });
@@ -201,10 +234,16 @@ test('a declined invitation and a tied match both release the stake', async () =
   assert.equal((await respond(bob, declined, 'cancel')).status, 'cancelled');
   assert.equal((await snapshot(alice)).progress.coins, 25);
   const tied = await stake(6);
-  await query("update private.rounds set opens_at = clock_timestamp() - interval '100 seconds' where id = $1", [tied.round.id]);
+  await query(
+    "update private.rounds set opens_at = clock_timestamp() - interval '100 seconds' where id = $1",
+    [tied.round.id],
+  );
   await submit(alice, tied.round, await answerFor(tied.round));
   const active = await respond(bob, tied, 'accept');
-  await query("update private.rounds set opens_at = clock_timestamp() - interval '100 seconds' where id = $1", [active.round.id]);
+  await query(
+    "update private.rounds set opens_at = clock_timestamp() - interval '100 seconds' where id = $1",
+    [active.round.id],
+  );
   await submit(bob, active.round, await answerFor(active.round));
   assert.equal((await roomDetail(bob, tied)).winnerId, null);
   assert.equal((await roomDetail(alice, tied)).status, 'finished');
@@ -214,14 +253,30 @@ test('a declined invitation and a tied match both release the stake', async () =
 
 test('level and seven-day streak rewards are recorded once as separate coin receipts', async () => {
   await query("select private.credit($1,'test_setup','xp',230,0)", [stranger]);
-  await query(`insert into public.player_days (player_id, day, eligible_wins)
-    select $1, (now() at time zone 'UTC')::date - d, 3 from generate_series(1,6) as d`, [stranger]);
+  await query(
+    `insert into public.player_days (player_id, day, eligible_wins)
+    select $1, (now() at time zone 'UTC')::date - d, 3 from generate_series(1,6) as d`,
+    [stranger],
+  );
   for (let i = 0; i < 4; i++) {
     const round = await start(stranger);
     await submit(stranger, round, await answerFor(round));
   }
-  assert.deepEqual((await snapshot(stranger)).progress, { xp: 310, coins: 170, streak: 7, level: 2 });
-  assert.deepEqual(await as('authenticated', stranger, () => query(
-    "select reason, coin_delta from public.ledger_entries where reason in ('level','streak') order by reason",
-  )), [{ reason: 'level', coin_delta: 50 }, { reason: 'streak', coin_delta: 100 }]);
+  assert.deepEqual((await snapshot(stranger)).progress, {
+    xp: 310,
+    coins: 170,
+    streak: 7,
+    level: 2,
+  });
+  assert.deepEqual(
+    await as('authenticated', stranger, () =>
+      query(
+        "select reason, coin_delta from public.ledger_entries where reason in ('level','streak') order by reason",
+      ),
+    ),
+    [
+      { reason: 'level', coin_delta: 50 },
+      { reason: 'streak', coin_delta: 100 },
+    ],
+  );
 });

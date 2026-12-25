@@ -1,0 +1,11 @@
+node_modules
+dist
+backend/.next
+backend/next-env.d.ts
+backend/node_modules
+package-lock.json
+backend/package-lock.json
+*.tsbuildinfo
+generated_images
+test-results
+public

@@ -43,7 +43,7 @@ export function WelcomePet({ reduceMotion }: { reduceMotion: boolean }) {
         animate={{ left, top }}
         transition={{ duration: reduce ? 0 : 0.58, ease: [0.22, 1, 0.36, 1] }}
         onClick={() => setIndex(nextCorner)}
-        onFocus={event => setKeyboardFocused(event.currentTarget.matches(':focus-visible'))}
+        onFocus={(event) => setKeyboardFocused(event.currentTarget.matches(':focus-visible'))}
         onBlur={() => setKeyboardFocused(false)}
       >
         <motion.img

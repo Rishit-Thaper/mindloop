@@ -16,7 +16,7 @@ const mainNav = [
 
 export function Layout() {
   const { state, access } = useStore();
-  const guest = access==='guest';
+  const guest = access === 'guest';
   const { pathname, search } = useLocation();
   const unread = guest ? 0 : state.notices.filter((notice) => !notice.read).length;
   const gameRoute = pathname === '/play' || (!guest && ['/daily/play', '/boss'].includes(pathname));
@@ -27,23 +27,54 @@ export function Layout() {
 
   return (
     <div className={'app-shell ' + (gameRoute ? 'playing ' : '')}>
-      <a href="#main-content" className="skip-link" onClick={(event) => {
-        event.preventDefault();
-        document.getElementById('main-content')?.focus();
-      }}>Skip to content</a>
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('main-content')?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <aside className="sidebar">
-        <div className="sidebar-top"><Brand /></div>
+        <div className="sidebar-top">
+          <Brand />
+        </div>
         <nav aria-label="Main navigation" className="side-nav">
           {mainNav.map(({ to, label, Icon }) => (
-            <Link key={to} to={to} className={pathname===to?'active':undefined} aria-current={pathname===to?'page':undefined}><Icon size={20} /><span>{label}</span></Link>
+            <Link
+              key={to}
+              to={to}
+              className={pathname === to ? 'active' : undefined}
+              aria-current={pathname === to ? 'page' : undefined}
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+            </Link>
           ))}
         </nav>
         <div className="sidebar-account">
           <Link to="/profile" className="account-link">
-            <Avatar src={guest ? "/loop-pet.svg" : state.profile.avatar} name={state.profile.name} size={34} />
-            <span><strong>{guest?'Guest':state.profile.name}</strong><small>{guest?'Practice':state.profile.id === 'demo' ? 'Demo profile' : '@' + state.profile.handle}</small></span>
+            <Avatar
+              src={guest ? '/loop-pet.svg' : state.profile.avatar}
+              name={state.profile.name}
+              size={34}
+            />
+            <span>
+              <strong>{guest ? 'Guest' : state.profile.name}</strong>
+              <small>
+                {guest
+                  ? 'Practice'
+                  : state.profile.id === 'demo'
+                    ? 'Demo profile'
+                    : '@' + state.profile.handle}
+              </small>
+            </span>
           </Link>
-          <Link to="/settings" className="icon-button" aria-label="Settings"><Settings size={19} /></Link>
+          <Link to="/settings" className="icon-button" aria-label="Settings">
+            <Settings size={19} />
+          </Link>
         </div>
       </aside>
 
@@ -52,17 +83,44 @@ export function Layout() {
           <div className="topbar-inner">
             <Brand small />
             <div className="top-actions">
-              <Link className="icon-button bell" to="/notifications" aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}><Bell size={20} />{unread > 0 && <i />}</Link>
+              <Link
+                className="icon-button bell"
+                to="/notifications"
+                aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}
+              >
+                <Bell size={20} />
+                {unread > 0 && <i />}
+              </Link>
             </div>
           </div>
         </header>
-        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={<div className="route-skeleton" role="status" aria-label="Loading page"><span/><span/><span/></div>}><GuestGate /></Suspense></main>
+        <main id="main-content" className="main-content" tabIndex={-1}>
+          <Suspense
+            fallback={
+              <div className="route-skeleton" role="status" aria-label="Loading page">
+                <span />
+                <span />
+                <span />
+              </div>
+            }
+          >
+            <GuestGate />
+          </Suspense>
+        </main>
       </div>
 
       <nav className="bottom-nav" aria-label="Mobile navigation">
         {mainNav.map(({ to, label, Icon }) => (
-          <Link key={to} to={to} className={(to==='/play'?'center-play ':'')+(pathname===to?'active':'')} aria-current={pathname===to?'page':undefined}>
-            <span><Icon size={22} /></span><small>{label}</small>
+          <Link
+            key={to}
+            to={to}
+            className={(to === '/play' ? 'center-play ' : '') + (pathname === to ? 'active' : '')}
+            aria-current={pathname === to ? 'page' : undefined}
+          >
+            <span>
+              <Icon size={22} />
+            </span>
+            <small>{label}</small>
           </Link>
         ))}
       </nav>

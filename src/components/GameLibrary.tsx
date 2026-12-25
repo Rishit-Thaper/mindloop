@@ -7,19 +7,24 @@ import { useStore } from '../state/store';
 import { LibraryArt } from './LibraryArt';
 
 export function GameCard({ id }: { id: GameId }) {
-  const { state,access } = useStore();
+  const { state, access } = useStore();
   const game = gameInfo(id);
   const plays = state.wins.filter((result) => result.game === id);
   const best = plays.reduce((score, result) => Math.max(score, result.score), 0);
-  const locked = !canPlayGame(state,game);
+  const locked = !canPlayGame(state, game);
   const difficulty = difficultyName(difficultyFor(plays.length));
-  const detail = access==='guest' ? 'Practice' : locked
-    ? 'Unlocks at level ' + game.level
-    : difficulty + (best ? ' · Best ' + best + ' pts' : '');
+  const detail =
+    access === 'guest'
+      ? 'Practice'
+      : locked
+        ? 'Unlocks at level ' + game.level
+        : difficulty + (best ? ' · Best ' + best + ' pts' : '');
   return (
     <article className="library-card">
       <Link className="library-card-details" to={'/game/' + id}>
-        <div className="library-card-art"><LibraryArt art={id} /></div>
+        <div className="library-card-art">
+          <LibraryArt art={id} />
+        </div>
         <div className="library-card-copy">
           <h3>{game.name}</h3>
           <p>{detail}</p>

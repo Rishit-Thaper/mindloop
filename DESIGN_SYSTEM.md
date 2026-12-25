@@ -4,15 +4,15 @@ The live component guide is available from **Settings → Design system**. It us
 
 ## Visual foundations
 
-| Role | Dark default | Use |
-| --- | --- | --- |
-| Canvas | `#090909` | App background |
-| Surface | `#101010` | Cards, forms, dialogs |
-| Raised surface | `#1b1b1b` | Illustrated card covers and quiet selection |
-| Text | `#f5f5f5` | Titles and primary content |
-| Secondary text | `#a1a1a1` | Metadata and supporting copy |
-| Border | `#292929` | Dividers and component outlines |
-| Primary action | `#f5f5f5` on dark text | The main action in a flow |
+| Role           | Dark default           | Use                                         |
+| -------------- | ---------------------- | ------------------------------------------- |
+| Canvas         | `#090909`              | App background                              |
+| Surface        | `#101010`              | Cards, forms, dialogs                       |
+| Raised surface | `#1b1b1b`              | Illustrated card covers and quiet selection |
+| Text           | `#f5f5f5`              | Titles and primary content                  |
+| Secondary text | `#a1a1a1`              | Metadata and supporting copy                |
+| Border         | `#292929`              | Dividers and component outlines             |
+| Primary action | `#f5f5f5` on dark text | The main action in a flow                   |
 
 Use the semantic tokens in `src/styles.css` so light mode can provide its own values. The UI is monochrome. Puzzle colors remain gameplay information in games like Colour Focus.
 

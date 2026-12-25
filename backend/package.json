@@ -2,13 +2,18 @@
   "name": "mindloop-api",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22.18.0"},
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",
     "start": "next start --port 3001",
     "test": "node --experimental-strip-types --test scripts/database.test.mjs",
-    "bank": "node --experimental-strip-types scripts/bank.ts"
+    "bank": "node --experimental-strip-types scripts/bank.ts",
+    "db:validate": "prisma validate",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
@@ -23,6 +28,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "prisma": "7.10.1",
     "typescript": "^5.9"
   }
 }
