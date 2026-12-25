@@ -30,7 +30,12 @@ export type Result = {
   fingerprint: string;
 };
 export const difficultyName = (d: Difficulty) => ['', 'Easy', 'Medium', 'Hard'][d];
-export const difficultyFor = (wins: number): Difficulty => (wins >= 12 ? 3 : wins >= 4 ? 2 : 1);
+export const difficultyFor = (wins: number, level = 1): Difficulty => {
+  if (level >= 5) return 3;
+  if (level >= 3) return wins >= 6 ? 3 : 2;
+  if (level >= 2) return wins >= 10 ? 3 : wins >= 3 ? 2 : 1;
+  return wins >= 12 ? 3 : wins >= 4 ? 2 : 1;
+};
 export function seededRandom(seed: string) {
   let hash = 2166136261;
   for (const ch of seed) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
@@ -49,9 +54,35 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   }
   return copy;
 }
-const colours = ['Red', 'Blue', 'Green', 'Purple', 'Orange', 'Pink'];
-const inks = ['#db3b56', '#2869d9', '#008256', '#8048d0', '#d15b04', '#bc367e'];
-const shapes = ['●', '▲', '◆', '★', '✚', '☾', '⬟', '✦', '■'];
+const colours = [
+  'Red',
+  'Blue',
+  'Green',
+  'Purple',
+  'Orange',
+  'Pink',
+  'Teal',
+  'Gold',
+  'Coral',
+  'Indigo',
+  'Lime',
+  'Crimson',
+];
+const inks = [
+  '#e11d48',
+  '#2563eb',
+  '#16a34a',
+  '#7c3aed',
+  '#ea580c',
+  '#db2777',
+  '#0d9488',
+  '#ca8a04',
+  '#f97316',
+  '#4338ca',
+  '#65a30d',
+  '#991b1b',
+];
+const shapes = ['●', '▲', '◆', '★', '✚', '☾', '⬟', '✦', '■', '♥', '♣', '⬢'];
 const words = [
   ['A feeling of deep respect', 'Awe', 'Glee', 'Doubt', 'Pride'],
   ['To make something less severe', 'Mitigate', 'Reinforce', 'Provoke', 'Conceal'],
@@ -59,6 +90,30 @@ const words = [
   ['Happening at the same time', 'Simultaneous', 'Temporary', 'Sequential', 'Distant'],
   ['Clear and easy to understand', 'Lucid', 'Vague', 'Hollow', 'Terse'],
   ['A sudden discovery', 'Epiphany', 'Metaphor', 'Prelude', 'Replica'],
+  ['Brief and to the point', 'Concise', 'Verbose', 'Ornate', 'Rambling'],
+  ['Lasting for a very short time', 'Ephemeral', 'Eternal', 'Chronic', 'Rigid'],
+  ['To examine something carefully', 'Scrutinize', 'Ignore', 'Skim', 'Fabricate'],
+  ['Showing great persistence', 'Tenacious', 'Timid', 'Fickle', 'Idle'],
+  ['Based on random choice rather than reason', 'Arbitrary', 'Logical', 'Planned', 'Exact'],
+  ['To reduce in force or intensity', 'Diminish', 'Amplify', 'Expand', 'Trigger'],
+  ['Existing everywhere at once', 'Ubiquitous', 'Scarce', 'Hidden', 'Local'],
+  ['Fluent and persuasive in speaking', 'Eloquent', 'Blunt', 'Hesitant', 'Quiet'],
+  ['Hard to define or pin down', 'Elusive', 'Obvious', 'Fixed', 'Common'],
+  ['To confirm or give support to', 'Corroborate', 'Refute', 'Bypass', 'Dismiss'],
+  ['Practical rather than idealistic', 'Pragmatic', 'Reckless', 'Abstract', 'Passive'],
+  ['Open to more than one interpretation', 'Ambiguous', 'Definite', 'Explicit', 'Single'],
+  ['Able to recover quickly from setbacks', 'Resilient', 'Brittle', 'Static', 'Weary'],
+  ['To make a problem worse', 'Exacerbate', 'Soothe', 'Resolve', 'Simplify'],
+  ['Done carefully and thoroughly', 'Meticulous', 'Sloppy', 'Hasty', 'Casual'],
+  ['Willing to try new or risky things', 'Audacious', 'Cautious', 'Modest', 'Routine'],
+  ['Having mixed feelings about something', 'Ambivalent', 'Certain', 'Indifferent', 'Eager'],
+  ['To speed up a process', 'Expedite', 'Delay', 'Halt', 'Complicate'],
+  ['Strictly truthful and straightforward', 'Candid', 'Deceptive', 'Coy', 'Evasive'],
+  ['Not clearly visible or easily understood', 'Obscure', 'Famous', 'Plain', 'Direct'],
+  ['To officially cancel or withdraw', 'Rescind', 'Enact', 'Approve', 'Extend'],
+  ['Excessively proud or self-important', 'Pretentious', 'Humble', 'Simple', 'Earnest'],
+  ['A state of temporary inactivity', 'Dormant', 'Active', 'Volatile', 'Urgent'],
+  ['Calm and peaceful', 'Serene', 'Chaotic', 'Fierce', 'Restless'],
 ];
 const trivia = [
   ['Which planet has the shortest day?', 'Jupiter', 'Earth', 'Mars', 'Venus'],
@@ -67,9 +122,57 @@ const trivia = [
   ['Which instrument has a reed?', 'Clarinet', 'Trumpet', 'Timpani', 'Violin'],
   ['What is the largest living species of penguin?', 'Emperor', 'King', 'Adélie', 'Gentoo'],
   ['Which country is home to Machu Picchu?', 'Peru', 'Chile', 'Mexico', 'Bolivia'],
+  [
+    'Which gas makes up most of Earth’s atmosphere?',
+    'Nitrogen',
+    'Oxygen',
+    'Argon',
+    'Carbon dioxide',
+  ],
+  ['What is the chemical symbol for potassium?', 'K', 'P', 'Pt', 'Po'],
+  ['Which river flows through Cairo?', 'Nile', 'Danube', 'Amazon', 'Indus'],
+  ['How many bones are in the adult human body?', '206', '196', '216', '224'],
+  ['Which planet is famous for its rings?', 'Saturn', 'Venus', 'Mercury', 'Mars'],
+  ['Who painted the Mona Lisa?', 'Leonardo da Vinci', 'Van Gogh', 'Picasso', 'Rembrandt'],
+  ['What is the smallest prime number?', '2', '1', '3', '0'],
+  ['Which continent has the most countries?', 'Africa', 'Asia', 'Europe', 'South America'],
+  ['What is the hardest naturally occurring mineral?', 'Diamond', 'Quartz', 'Topaz', 'Granite'],
+  ['Which mammal is capable of true flight?', 'Bat', 'Sugar glider', 'Flying squirrel', 'Colugo'],
+  ['In which city is the Acropolis located?', 'Athens', 'Rome', 'Istanbul', 'Lisbon'],
+  ['What scale measures earthquake magnitude?', 'Moment magnitude', 'Beaufort', 'Kelvin', 'Mohs'],
+  ['Which organ produces insulin?', 'Pancreas', 'Liver', 'Kidney', 'Spleen'],
+  ['What is the capital of Japan?', 'Tokyo', 'Osaka', 'Kyoto', 'Sapporo'],
+  ['Which metal is liquid at room temperature?', 'Mercury', 'Gallium', 'Lead', 'Zinc'],
+  ['How many sides does a dodecagon have?', '12', '10', '14', '20'],
+  ['Which ocean is the Bermuda Triangle in?', 'Atlantic', 'Pacific', 'Indian', 'Arctic'],
+  ['What is the speed of sound roughly in air (m/s)?', '343', '150', '720', '1024'],
+  ['Who wrote "1984"?', 'George Orwell', 'Aldous Huxley', 'Ray Bradbury', 'H.G. Wells'],
+  [
+    'Which blood type is the universal red-cell donor?',
+    'O negative',
+    'AB positive',
+    'A positive',
+    'B negative',
+  ],
+  ['Which desert is the largest hot desert on Earth?', 'Sahara', 'Gobi', 'Kalahari', 'Mojave'],
+  ['What is the boiling point of water at sea level (°C)?', '100', '90', '110', '212'],
+  [
+    'Which country gifted the Statue of Liberty to the US?',
+    'France',
+    'United Kingdom',
+    'Spain',
+    'Italy',
+  ],
+  ['What part of a cell contains its DNA?', 'Nucleus', 'Ribosome', 'Vacuole', 'Lysosome'],
 ];
-export function generate(game: GameId, difficulty: Difficulty, seed: string): Challenge {
-  const random = seededRandom(seed + game + difficulty);
+export function generate(
+  game: GameId,
+  difficulty: Difficulty,
+  seed: string,
+  playerLevel = 1,
+): Challenge {
+  const bonus = Math.min(Math.max(0, Math.floor(playerLevel) - 1), 10);
+  const random = seededRandom(seed + game + difficulty + (bonus ? ':l' + bonus : ''));
   const int = (a: number, b: number) => a + Math.floor(random() * (b - a + 1));
   const base = { id: seed + ':' + game, game, difficulty };
   const choice = (
@@ -97,10 +200,12 @@ export function generate(game: GameId, difficulty: Difficulty, seed: string): Ch
   };
   switch (game) {
     case 'math': {
-      const a = int(6, difficulty * 12 + 8),
-        b = int(2, difficulty * 7 + 6),
-        c = int(2, 7);
-      const op = int(0, difficulty === 1 ? 1 : difficulty === 2 ? 2 : 3);
+      const a = int(6 + bonus * 2, difficulty * 12 + 8 + bonus * 4),
+        b = int(2 + bonus, difficulty * 7 + 6 + bonus * 3),
+        c = int(2, 7 + Math.floor(bonus / 2));
+      const maxOp =
+        difficulty === 1 ? (bonus >= 3 ? 2 : 1) : difficulty === 2 ? (bonus >= 3 ? 3 : 2) : 3;
+      const op = int(0, maxOp);
       if (op === 1)
         return numeric(
           'Solve the equation',
@@ -145,24 +250,25 @@ export function generate(game: GameId, difficulty: Difficulty, seed: string): Ch
         tiles,
         columns,
         answer,
-        revealMs: 2400 - difficulty * 200,
+        revealMs: Math.max(900, 2400 - difficulty * 200 - bonus * 60),
         hint: 'Look for groups of tiles that touch.',
       };
     }
     case 'pattern': {
       const mode = int(0, 2);
       if (mode === 0) {
-        const start = int(2, 13),
-          step = int(2, 7);
+        const quadratic = difficulty === 3 || (difficulty === 2 && bonus >= 3);
+        const start = int(2 + bonus, 13 + bonus * 2),
+          step = int(2 + Math.floor(bonus / 3), 7 + Math.floor(bonus / 2));
         const sequence = Array.from(
           { length: 4 },
-          (_, i) => start + i * step + (difficulty === 3 ? i * i : 0),
+          (_, i) => start + i * step + (quadratic ? i * i : 0),
         );
         return numeric(
           'Complete the sequence',
           sequence.join('  ·  ') + '  ·  ?',
-          start + 4 * step + (difficulty === 3 ? 16 : 0),
-          difficulty === 3
+          start + 4 * step + (quadratic ? 16 : 0),
+          quadratic
             ? 'Compare the differences between each pair.'
             : 'Find the difference between neighbouring numbers.',
         );
@@ -203,13 +309,14 @@ export function generate(game: GameId, difficulty: Difficulty, seed: string): Ch
       );
     }
     case 'recall': {
-      const display = Array.from({ length: 3 + difficulty * 2 }, () => int(0, 9)).join('');
+      const length = 3 + difficulty * 2 + Math.floor(bonus / 3);
+      const display = Array.from({ length }, () => int(0, 9)).join('');
       return {
         ...base,
         prompt: 'Remember the digits',
         display,
         answer: display,
-        revealMs: 2600 + difficulty * 450,
+        revealMs: Math.max(1800, 2600 + difficulty * 450 - bonus * 60),
         hint: 'Break the digits into smaller groups.',
       };
     }
@@ -262,7 +369,7 @@ export function generate(game: GameId, difficulty: Difficulty, seed: string): Ch
         ...base,
         prompt: 'Tap when it turns green',
         display: '',
-        answer: 920 - difficulty * 120,
+        answer: Math.max(320, 920 - difficulty * 120 - bonus * 22),
         revealMs: int(1200, 3400),
         hint: 'Keep your finger ready over the pad.',
       };
@@ -311,12 +418,13 @@ export function nextUnique(
   difficulty: Difficulty,
   seed: string,
   recent: readonly string[],
+  playerLevel = 1,
 ) {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const candidate = generate(game, difficulty, seed + ':' + attempt);
+    const candidate = generate(game, difficulty, seed + ':' + attempt, playerLevel);
     if (!recent.includes(fingerprint(candidate))) return candidate;
   }
-  return generate(game, difficulty, seed + ':repeat');
+  return generate(game, difficulty, seed + ':repeat', playerLevel);
 }
 const dailyPool: GameId[] = [
   'math',

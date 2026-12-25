@@ -280,3 +280,39 @@ test('level and seven-day streak rewards are recorded once as separate coin rece
     ],
   );
 });
+
+test('all five interactive games (visual, recall, odd, match, reaction) are scored server-side', async () => {
+  for (const game of ['visual', 'recall', 'odd', 'match', 'reaction']) {
+    const round = await rpc(alice, `public.start_scored_practice('${game}',1::smallint,$1)`, [
+      randomUUID(),
+    ]);
+    assert.equal(round.question.game, game);
+    if (game !== 'visual') assert.equal(round.question.lit, undefined);
+    const expected = await answerFor(round);
+    if (game === 'match') {
+      await query(
+        "update private.rounds set opens_at = clock_timestamp() - interval '2 seconds' where id = $1",
+        [round.id],
+      );
+    }
+    const payload = game === 'reaction' ? Math.max(70, Math.min(250, Number(expected))) : expected;
+    const result = await submit(alice, round, payload);
+    assert.equal(result.correct, true, `expected ${game} to verify as correct`);
+    assert.ok(result.score > 0, `expected ${game} to award a positive score`);
+  }
+});
+
+test('procedural games auto-replenish unseen questions when running low', async () => {
+  // Play more math difficulty-1 rounds than the initial seeded bank without hitting PT409.
+  for (let i = 0; i < 40; i++) {
+    const round = await rpc(bob, "public.start_scored_practice('math',1::smallint,$1)", [
+      randomUUID(),
+    ]);
+    assert.ok(round.question.options.length === 4);
+    await submit(bob, round, await answerFor(round));
+  }
+  const [{ total }] = await query(
+    "select count(*)::integer as total from private.questions where game_id = 'math' and pool = 'scored' and difficulty = 1",
+  );
+  assert.ok(total >= 40, `expected replenished bank >= 40, got ${total}`);
+});

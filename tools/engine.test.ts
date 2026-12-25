@@ -48,7 +48,19 @@ test('all generators validate their puzzle and produce consistent choices', () =
       }
 });
 test('difficulty, score, and recent puzzle detection', () => {
-  assert.deepEqual([0, 4, 12].map(difficultyFor), [1, 2, 3]);
+  assert.deepEqual(
+    [0, 4, 12].map((wins) => difficultyFor(wins)),
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    [0, 3, 10].map((wins) => difficultyFor(wins, 2)),
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    [0, 6].map((wins) => difficultyFor(wins, 3)),
+    [2, 3],
+  );
+  assert.equal(difficultyFor(0, 5), 3);
   assert.ok(calculateScore(2, 1, 1000) > calculateScore(2, 2, 1000));
   assert.ok(calculateScore(2, 1, 1000) > calculateScore(2, 1, 5000));
   const first = nextUnique('math', 1, 'same', []);
@@ -56,6 +68,20 @@ test('difficulty, score, and recent puzzle detection', () => {
     fingerprint(nextUnique('math', 1, 'same', [fingerprint(first)])),
     fingerprint(first),
   );
+});
+
+test('games scale harder as player level increases', () => {
+  const lowVisual = generate('visual', 1, 'lvl-scale', 1);
+  const highVisual = generate('visual', 1, 'lvl-scale', 6);
+  assert.ok((highVisual.revealMs ?? 0) < (lowVisual.revealMs ?? 0));
+
+  const lowRecall = generate('recall', 1, 'lvl-scale', 1);
+  const highRecall = generate('recall', 1, 'lvl-scale', 7);
+  assert.ok(highRecall.display.length > lowRecall.display.length);
+
+  const lowReaction = generate('reaction', 1, 'lvl-scale', 1);
+  const highReaction = generate('reaction', 1, 'lvl-scale', 6);
+  assert.ok(Number(highReaction.answer) < Number(lowReaction.answer));
 });
 test('daily set is deterministic and pays each reward once', () => {
   const day = dayKey();

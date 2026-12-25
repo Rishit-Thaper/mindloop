@@ -23,12 +23,13 @@ import { useStore } from '../state/store';
 import type { Post } from '../state/types';
 import { shortDate, uid } from '../utils/date';
 export function Profile() {
-  const { state, update, toast } = useStore();
+  const { state, update, toast, isRemoteMember, remoteSnapshot } = useStore();
   const { profile } = state;
   const [tab, setTab] = useState('Achievements');
   const [selected, setSelected] = useState<(typeof achievementList)[number]>();
   const [published, setPublished] = useState(false);
-  const level = levelFor(state.xp);
+  const level = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
+  const streak = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state);
   const redirected = state.decisions.filter((d) => d.action === 'play').length;
   const tabs = ['Achievements', 'Statistics', 'Saved challenges', 'Game history'];
   function publish() {
@@ -108,7 +109,7 @@ export function Profile() {
           </div>
           <div>
             <strong>
-              {currentStreak(state)} <Flame size={16} />
+              {streak} <Flame size={16} />
             </strong>
             <small>Current streak</small>
           </div>

@@ -5,7 +5,7 @@ import { LockKeyhole, Play, Search, Zap } from 'lucide-react';
 import { categories, categoryPath, games } from '../games/catalog';
 import { difficultyFor, difficultyName } from '../games/engine';
 import { Bar, Empty, Header } from '../components/ui';
-import { canPlayGame } from '../state/mock';
+import { canPlayGame, levelFor } from '../state/mock';
 import { useStore } from '../state/store';
 import { GameCard } from '../components/GameLibrary';
 import { LibraryArt } from '../components/LibraryArt';
@@ -105,7 +105,7 @@ export function CategoryLibrary() {
 
 export function GameDetails() {
   const { id } = useParams();
-  const { state, access } = useStore();
+  const { state, access, isRemoteMember, remoteSnapshot } = useStore();
   const guest = access === 'guest';
   const info = games.find((game) => game.id === id);
   if (!info)
@@ -116,7 +116,8 @@ export function GameDetails() {
       </div>
     );
   const wins = state.wins.filter((win) => win.game === info.id);
-  const difficulty = difficultyFor(wins.length);
+  const playerLevel = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
+  const difficulty = difficultyFor(wins.length, playerLevel);
   const locked = !canPlayGame(state, info);
   const best = wins.reduce((score, win) => Math.max(score, win.score), 0);
   const nextTier = wins.length < 4 ? 4 : 12;

@@ -138,7 +138,16 @@ export async function POST(request: NextRequest, { params }: Context) {
         );
       }
       case 'rounds/submit': {
-        const input = z.object({ roundId: id, answer: z.string().min(1).max(240) }).parse(data);
+        const input = z
+          .object({
+            roundId: id,
+            answer: z.union([
+              z.string().min(1).max(240),
+              z.number().int().nonnegative(),
+              z.array(z.number().int().min(0).max(63)).min(1).max(64),
+            ]),
+          })
+          .parse(data);
         return queryResponse(
           await db.rpc('submit_round', { p_round: input.roundId, p_answer: input.answer }),
         );

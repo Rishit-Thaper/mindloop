@@ -50,8 +50,9 @@ export function GameRound({
   onComplete,
   label,
 }: Props) {
-  const { state, update, toast, access } = useStore();
+  const { state, update, toast, access, isRemoteMember } = useStore();
   const guest = access === 'guest';
+  const practiceOnly = guest || isRemoteMember;
   const info = gameInfo(c.game);
   const [attempts, setAttempts] = useState(0);
   const [feedback, setFeedback] = useState('');
@@ -104,7 +105,7 @@ export function GameRound({
     }
     lock.current = true;
     const elapsed = Math.max(1, Date.now() - started.current);
-    if (guest) {
+    if (practiceOnly) {
       setResult({
         score: calculateScore(c.difficulty, attempts + extraAttempts + 1, elapsed),
         elapsed,
@@ -196,7 +197,7 @@ export function GameRound({
           </span>
         </div>
         <span className="game-level">
-          {guest ? 'Practice' : (label ?? 'Level ' + levelFor(state.xp))}
+          {practiceOnly ? 'Practice' : (label ?? 'Level ' + levelFor(state.xp))}
         </span>
       </header>
       {result ? (
@@ -218,7 +219,7 @@ export function GameRound({
           <p>
             {result.score} points · {Math.max(0.1, result.elapsed / 1000).toFixed(1)}s
           </p>
-          {!guest && !already && (
+          {!practiceOnly && !already && result.xp > 0 && (
             <div className="earnings">
               <span>
                 <Zap size={16} fill="currentColor" /> +{result.xp} XP
@@ -233,7 +234,7 @@ export function GameRound({
           <div className="result-actions">
             {next && (
               <button className="button primary" onClick={next}>
-                {guest ? 'Next game' : 'Next challenge'} <ArrowRight size={16} />
+                {practiceOnly ? 'Next game' : 'Next challenge'} <ArrowRight size={16} />
               </button>
             )}
             {replay && (

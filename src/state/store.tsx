@@ -7,14 +7,30 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { PlayerSnapshot } from '../services/api';
+import { useMeQuery } from '../services/queries';
 import { openAccount, repository } from '../services/repository';
-import { achievementList, initialState, levelFor } from './mock';
+import { accessFor, GUEST_ID, SIGNED_OUT_ID } from './access';
+import { avatarSrcForSlug } from './avatars';
 import { currentStreak } from './economy';
-import { accessFor } from './access';
+import { achievementList, initialState, levelFor } from './mock';
 import type { State } from './types';
+
+export const REMOTE_PREFIX = 'supabase:';
+export const REMOTE_PENDING_ID = 'supabase:pending';
+
+export function isRemoteAccountId(id: string) {
+  return id.startsWith(REMOTE_PREFIX);
+}
+
 const Store = createContext<{
   state: State;
   access: ReturnType<typeof accessFor>;
+  remoteSnapshot: PlayerSnapshot | null;
+  remoteReady: boolean;
+  isRemoteMember: boolean;
+  isRemotePendingSetup: boolean;
+  syncRemoteSnapshot: (snapshot: PlayerSnapshot) => void;
   update: (fn: (s: State) => State) => State;
   select: (id: string) => void;
   toast: (message: string) => void;
@@ -22,17 +38,108 @@ const Store = createContext<{
   dismissLevel: () => void;
   reset: () => void;
 }>({} as never);
+
+function hydrateRemoteState(snapshot: PlayerSnapshot, previous: State | null): State {
+  const profile = snapshot.profile;
+  const accountId = profile ? `${REMOTE_PREFIX}${profile.id}` : REMOTE_PENDING_ID;
+  const base =
+    previous && previous.profile.id === accountId
+      ? previous
+      : (repository.load(accountId) ??
+        initialState(
+          {
+            id: accountId,
+            name: profile?.display_name ?? 'New player',
+            handle: profile?.username ?? '',
+            bio: profile?.bio ?? '',
+            email: '',
+            avatar: profile ? avatarSrcForSlug(profile.avatar) : '',
+            theme: 'mint',
+          },
+          false,
+        ));
+
+  // PostgreSQL is the single source of truth for signed-in members.
+  return {
+    ...base,
+    googleProfileReady: Boolean(profile),
+    profile: profile
+      ? {
+          ...base.profile,
+          id: accountId,
+          name: profile.display_name,
+          handle: profile.username,
+          bio: profile.bio,
+          avatar: avatarSrcForSlug(profile.avatar),
+        }
+      : { ...base.profile, id: REMOTE_PENDING_ID },
+    xp: snapshot.progress?.xp ?? 0,
+    coins: snapshot.progress?.coins ?? 0,
+  };
+}
+
 export function StateProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(() => openAccount(repository.session()));
   const current = useRef(state);
   const [message, setMessage] = useState('');
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  const [remoteSnapshot, setRemoteSnapshot] = useState<PlayerSnapshot | null>(null);
+  const lastRemoteLevel = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Silently check for an active Supabase session cookie through the same-origin /api proxy.
+  // Fails quietly (401 or offline backend) so guests and offline prototype users are unaffected.
+  const meQuery = useMeQuery(true);
+  const remoteReady = !meQuery.isLoading;
+
   const toast = useCallback((text: string) => {
     clearTimeout(timer.current);
     setMessage(text);
     timer.current = setTimeout(() => setMessage(''), 3100);
   }, []);
+
+  const syncRemoteSnapshot = useCallback((snapshot: PlayerSnapshot) => {
+    const serverLevel = snapshot.progress?.level ?? null;
+    if (
+      snapshot.profile &&
+      lastRemoteLevel.current !== null &&
+      serverLevel !== null &&
+      serverLevel > lastRemoteLevel.current
+    ) {
+      setLevelUp(serverLevel);
+    }
+    if (snapshot.profile && serverLevel !== null) {
+      lastRemoteLevel.current = serverLevel;
+    }
+    setRemoteSnapshot(snapshot);
+    const next = hydrateRemoteState(snapshot, current.current);
+    current.current = next;
+    setState(next);
+    repository.save(next.profile.id, next);
+    repository.select(next.profile.id);
+  }, []);
+
+  useEffect(() => {
+    if (!meQuery.data) return;
+    // Do not hijack a guest session if the user explicitly chose Continue as guest.
+    if (current.current.profile.id === GUEST_ID) {
+      setRemoteSnapshot(meQuery.data);
+      return;
+    }
+    syncRemoteSnapshot(meQuery.data);
+  }, [meQuery.data, syncRemoteSnapshot]);
+
+  useEffect(() => {
+    if (!meQuery.isError) return;
+    if (isRemoteAccountId(current.current.profile.id)) {
+      const signedOut = openAccount(SIGNED_OUT_ID);
+      current.current = signedOut;
+      setState(signedOut);
+      setRemoteSnapshot(null);
+      repository.select(SIGNED_OUT_ID);
+    }
+  }, [meQuery.isError]);
+
   useEffect(() => {
     function onError() {
       toast('Device storage is unavailable. Changes may be lost after refreshing.');
@@ -40,10 +147,11 @@ export function StateProvider({ children }: { children: ReactNode }) {
     window.addEventListener('mindloop-storage-error', onError);
     return () => window.removeEventListener('mindloop-storage-error', onError);
   }, [toast]);
+
   const update = useCallback(
     (fn: (s: State) => State) => {
-      const before = repository.load(current.current.profile.id) ?? current.current,
-        after = fn(before);
+      const before = repository.load(current.current.profile.id) ?? current.current;
+      const after = fn(before);
       if (before === after) return before;
       current.current = after;
       setState(after);
@@ -52,19 +160,26 @@ export function StateProvider({ children }: { children: ReactNode }) {
       const earned = after.achievements.find((id) => !before.achievements.includes(id));
       if (earned)
         toast('Achievement unlocked · ' + achievementList.find((a) => a.id === earned)?.title);
-      else if (currentStreak(after) > currentStreak(before))
+      else if (currentStreak(after) > currentStreak(before)) {
         toast('🔥 ' + currentStreak(after) + '-day streak!');
+      }
       return after;
     },
     [toast],
   );
+
   const select = useCallback((id: string) => {
     const next = openAccount(id);
     repository.select(id);
     current.current = next;
     setState(next);
     setLevelUp(null);
+    if (!isRemoteAccountId(id)) {
+      setRemoteSnapshot(null);
+      lastRemoteLevel.current = null;
+    }
   }, []);
+
   const reset = useCallback(() => {
     const { profile } = current.current;
     repository.reset(profile.id);
@@ -75,6 +190,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     setLevelUp(null);
     toast('Prototype data reset');
   }, [toast]);
+
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
@@ -89,14 +205,27 @@ export function StateProvider({ children }: { children: ReactNode }) {
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, [state.preferences.theme]);
+
   useEffect(() => {
     document.documentElement.dataset.reduce = String(state.preferences.reduced);
   }, [state.preferences.reduced]);
+
+  const isRemoteMember = Boolean(remoteSnapshot?.profile) && isRemoteAccountId(state.profile.id);
+  const isRemotePendingSetup =
+    remoteSnapshot !== null &&
+    remoteSnapshot.profile === null &&
+    state.profile.id === REMOTE_PENDING_ID;
+
   return (
     <Store.Provider
       value={{
         state,
         access: accessFor(state.profile.id),
+        remoteSnapshot,
+        remoteReady,
+        isRemoteMember,
+        isRemotePendingSetup,
+        syncRemoteSnapshot,
         update,
         select,
         toast,
@@ -114,4 +243,5 @@ export function StateProvider({ children }: { children: ReactNode }) {
     </Store.Provider>
   );
 }
+
 export const useStore = () => useContext(Store);

@@ -8,6 +8,7 @@ import {
   type ApiNotification,
   type CompetitionAction,
   type PlayerSnapshot,
+  type RoundAnswer,
   type SaveProfileInput,
   type StakeInput,
   type StartGameInput,
@@ -222,7 +223,7 @@ export function useStartRoundMutation() {
 export function useSubmitRoundMutation() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ roundId, answer }: { roundId: string; answer: string }) =>
+    mutationFn: ({ roundId, answer }: { roundId: string; answer: RoundAnswer }) =>
       api.submitRound(roundId, answer),
     onMutate: async ({ roundId }) => {
       await client.cancelQueries({ queryKey: queryKeys.competitions });

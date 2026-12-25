@@ -27,13 +27,14 @@ import {
 } from '../state/economy';
 import { categories, gameInfo } from '../games/catalog';
 import { levelFor, shopItems, type ItemId } from '../state/mock';
+import { useWalletQuery } from '../services/queries';
 import { useStore } from '../state/store';
 import { dayKey, shiftDay, shortDate, uid } from '../utils/date';
 export function Streak() {
-  const { state, update, toast } = useStore();
+  const { state, update, toast, isRemoteMember, remoteSnapshot } = useStore();
   const today = dayKey(),
-    current = currentStreak(state),
-    longest = longestStreak(state);
+    current = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state),
+    longest = isRemoteMember ? current : longestStreak(state);
   const eligible = shieldDay(state),
     count = todayWins(state).length;
   const done = state.streakDays.includes(today);
@@ -197,10 +198,29 @@ const milestones = [
   },
 ];
 export function Progress() {
-  const { state } = useStore();
-  const level = levelFor(state.xp),
+  const { state, isRemoteMember, remoteSnapshot } = useStore();
+  const wallet = useWalletQuery(isRemoteMember);
+  const level = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp),
     step = state.xp % 240;
   const [detail, setDetail] = useState<(typeof milestones)[number]>();
+  const rewards = isRemoteMember
+    ? (wallet.data ?? [])
+        .filter((entry) => ['level', 'streak', 'duel_win', 'stake_win'].includes(entry.reason))
+        .slice(0, 4)
+        .map((entry) => ({
+          id: `${entry.reason}:${entry.reference}`,
+          label:
+            entry.reason === 'level'
+              ? `Level ${entry.reference} reward`
+              : entry.reason === 'streak'
+                ? `${entry.reference}-day streak reward`
+                : entry.reason === 'duel_win'
+                  ? 'Brain Duel reward'
+                  : 'Stake win reward',
+          amount: entry.coin_delta,
+          date: entry.created_at,
+        }))
+    : state.transactions.filter((t) => t.label.includes('reward')).slice(0, 4);
   return (
     <div className="page">
       <Header title="Progression" sub="See how far your practice has taken you." back="/profile" />
@@ -259,22 +279,17 @@ export function Progress() {
           <h2>Recent rewards</h2>
           <Gift size={20} />
         </div>
-        {state.transactions
-          .filter((t) => t.label.includes('reward'))
-          .slice(0, 4)
-          .map((t) => (
-            <div className="data-row" key={t.id}>
-              <Coin />
-              <span>
-                <strong>{t.label}</strong>
-                <small>{shortDate(t.date)}</small>
-              </span>
-              <b>+{t.amount}</b>
-            </div>
-          ))}
-        {!state.transactions.some((t) => t.label.includes('reward')) && (
-          <p>Level up to earn your first 50 MindCoins.</p>
-        )}
+        {rewards.map((t) => (
+          <div className="data-row" key={t.id}>
+            <Coin />
+            <span>
+              <strong>{t.label}</strong>
+              <small>{shortDate(t.date)}</small>
+            </span>
+            <b>+{t.amount}</b>
+          </div>
+        ))}
+        {!rewards.length && <p>Level up to earn your first 50 MindCoins.</p>}
       </section>
       {detail && (
         <Modal title={detail.title} onClose={() => setDetail(undefined)}>
@@ -296,11 +311,20 @@ export function Progress() {
   );
 }
 export function Shop() {
-  const { state, update, toast } = useStore();
+  const { state, update, toast, isRemoteMember } = useStore();
   const [tab, setTab] = useState('Shop');
   const [item, setItem] = useState<(typeof shopItems)[number]>();
   const [failure, setFailure] = useState('');
   const navigate = useNavigate();
+  const wallet = useWalletQuery(isRemoteMember && tab === 'History');
+  const transactions = isRemoteMember
+    ? (wallet.data ?? []).map((entry) => ({
+        id: `${entry.reason}:${entry.reference}`,
+        label: entry.reason.replaceAll('_', ' '),
+        amount: entry.coin_delta,
+        date: entry.created_at,
+      }))
+    : state.transactions;
   const owned = (id: ItemId) =>
     !['hint', 'shield'].includes(id) &&
     (Boolean(state.inventory[id]) ||
@@ -419,10 +443,10 @@ export function Shop() {
           />
         ))}
       {tab === 'History' &&
-        (state.transactions.length ? (
+        (transactions.length ? (
           <section className="panel block">
             <h2>Transactions</h2>
-            {state.transactions.map((t) => (
+            {transactions.map((t) => (
               <div className="data-row" key={t.id}>
                 <Coin size={22} />
                 <span>

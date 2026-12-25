@@ -11,12 +11,12 @@ import { useStore } from '../state/store';
 import { dayKey } from '../utils/date';
 
 export function Home() {
-  const { state, update, access } = useStore();
+  const { state, update, access, isRemoteMember, remoteSnapshot } = useStore();
   const guest = access === 'guest';
   const picks = favoriteCategories(state);
   const [draft, setDraft] = useState<Category[] | null>(null);
   const finishedDaily = Boolean(state.daily[dayKey()]);
-  const streak = currentStreak(state);
+  const streak = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state);
   const stats = [
     {
       to: '/streak',

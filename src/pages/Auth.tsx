@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppNavigate as useNavigate } from '../navigation/AppNavigation';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Bar, Brand } from '../components/ui';
 import { WelcomePet } from '../components/WelcomePet';
 import { categories, type Category } from '../games/catalog';
+import { api, GOOGLE_AUTH_URL } from '../services/api';
 import { createAccount, hasAccount, repository } from '../services/repository';
 import { native } from '../services/native';
 import { apps, goals } from '../state/mock';
@@ -24,27 +25,46 @@ const googleProfile = {
 
 export function Auth() {
   const navigate = useNavigate();
-  const { select, state } = useStore();
+  const { select, state, isRemoteMember, isRemotePendingSetup } = useStore();
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
 
-  function signInWithGoogle() {
+  // If the user returned from Google OAuth with an active session cookie, advance automatically.
+  useEffect(() => {
+    if (isRemotePendingSetup) navigate('/profile/setup', { replace: true });
+    else if (isRemoteMember)
+      navigate(state.onboarding ? '/home' : '/onboarding', { replace: true });
+  }, [isRemoteMember, isRemotePendingSetup, navigate, state.onboarding]);
+
+  async function signInWithGoogle() {
+    setError('');
+    setChecking(true);
     try {
-      const id = googleProfile.id;
-      if (!hasAccount(id)) createAccount(googleProfile);
-      const previous = repository.load(id);
-      select(id);
-      navigate(
-        previous?.onboarding
-          ? '/home'
-          : previous?.googleProfileReady
-            ? '/onboarding'
-            : '/profile/setup',
-        { replace: true },
-      );
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not sign in. Try again.');
+      await api.health();
+      // Same-origin proxy keeps the backend URL hidden and sets first-party session cookies.
+      window.location.assign(GOOGLE_AUTH_URL);
+    } catch {
+      // Backend API isn't running yet — fall back to local simulation so prototyping still works.
+      setChecking(false);
+      try {
+        const id = googleProfile.id;
+        if (!hasAccount(id)) createAccount(googleProfile);
+        const previous = repository.load(id);
+        select(id);
+        navigate(
+          previous?.onboarding
+            ? '/home'
+            : previous?.googleProfileReady
+              ? '/onboarding'
+              : '/profile/setup',
+          { replace: true },
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not sign in. Try again.');
+      }
     }
   }
+
   function continueAsGuest() {
     select(GUEST_ID);
     navigate('/home', { replace: true });
@@ -61,11 +81,15 @@ export function Auth() {
           Make every <span>scroll count.</span>
         </h1>
         <div className="welcome-actions" role="group" aria-label="Continue to MindLoop">
-          <button className="button primary" onClick={signInWithGoogle}>
+          <button
+            className="button primary"
+            disabled={checking}
+            onClick={() => void signInWithGoogle()}
+          >
             <span className="provider-mark" aria-hidden="true">
               G
             </span>{' '}
-            Continue with Google
+            {checking ? 'Connecting…' : 'Continue with Google'}
           </button>
           <button className="button subtle" onClick={continueAsGuest}>
             Continue as guest
@@ -76,7 +100,6 @@ export function Auth() {
             {error}
           </p>
         )}
-        <small className="muted">Google sign-in is simulated in this prototype.</small>
       </div>
     </main>
   );

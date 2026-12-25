@@ -18,10 +18,42 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Avatar, Empty, Header, Modal, Toggle } from '../components/ui';
+import type { ApiNotification } from '../services/api';
+import {
+  useLogoutMutation,
+  useMarkNotificationReadMutation,
+  useNotificationsQuery,
+} from '../services/queries';
 import { native, type InterruptionPreview } from '../services/native';
 import { apps, notificationKinds, people } from '../state/mock';
 import { useStore } from '../state/store';
 import type { Preferences } from '../state/types';
+
+function formatRemoteNotice(notice: ApiNotification) {
+  const stake = typeof notice.data.stake === 'number' ? notice.data.stake : null;
+  const status = typeof notice.data.status === 'string' ? notice.data.status : null;
+  if (notice.kind === 'stake_invitation') {
+    return {
+      text: stake
+        ? `New MindCoin stake challenge (${stake} coins)`
+        : 'New MindCoin stake challenge',
+      type: 'Challenge',
+      route: `/multiplayer?room=${notice.reference}`,
+    };
+  }
+  if (notice.kind === 'duel_ready') {
+    return {
+      text: 'Your Brain Duel opponent is ready!',
+      type: 'Duel',
+      route: `/multiplayer?room=${notice.reference}`,
+    };
+  }
+  return {
+    text: status ? `Competition ${status}` : 'Competition update',
+    type: 'Result',
+    route: `/multiplayer?room=${notice.reference}`,
+  };
+}
 function SettingsLink({
   to,
   title,
@@ -45,7 +77,8 @@ function SettingsLink({
   );
 }
 export function Settings() {
-  const { state, update, select, reset, toast } = useStore();
+  const { state, update, select, reset, toast, isRemoteMember } = useStore();
+  const logout = useLogoutMutation();
   const [confirmation, setConfirmation] = useState<'logout' | 'reset'>();
   const navigate = useNavigate();
   const p = state.preferences;
@@ -156,14 +189,26 @@ export function Settings() {
             </button>
             <button
               className={'button ' + (confirmation === 'reset' ? 'danger' : 'primary')}
+              disabled={logout.isPending}
               onClick={() => {
-                if (confirmation === 'reset') reset();
-                else {
-                  select('signed-out');
-                  toast('Logged out');
-                  navigate('/welcome', { replace: true });
+                if (confirmation === 'reset') {
+                  reset();
+                  setConfirmation(undefined);
+                } else {
+                  void (async () => {
+                    if (isRemoteMember) {
+                      try {
+                        await logout.mutateAsync();
+                      } catch {
+                        // Continue clearing local session even if the network call fails.
+                      }
+                    }
+                    select('signed-out');
+                    toast('Logged out');
+                    navigate('/welcome', { replace: true });
+                    setConfirmation(undefined);
+                  })();
                 }
-                setConfirmation(undefined);
               }}
             >
               {confirmation === 'logout' ? 'Log out' : 'Reset data'}
@@ -175,9 +220,52 @@ export function Settings() {
   );
 }
 export function Notifications() {
-  const { state, update } = useStore();
+  const { state, update, isRemoteMember } = useStore();
   const [filter, setFilter] = useState('All');
-  const visible = state.notices.filter((n) => filter === 'All' || !n.read);
+  const remoteNotices = useNotificationsQuery(isRemoteMember);
+  const markRead = useMarkNotificationReadMutation();
+
+  const items = isRemoteMember
+    ? (remoteNotices.data ?? []).map((row) => {
+        const formatted = formatRemoteNotice(row);
+        return {
+          id: row.id,
+          text: formatted.text,
+          type: formatted.type,
+          time: new Date(row.created_at).toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+          }),
+          route: formatted.route,
+          read: Boolean(row.read_at),
+          person: undefined as string | undefined,
+        };
+      })
+    : state.notices;
+
+  const visible = items.filter((n) => filter === 'All' || !n.read);
+
+  function markOneRead(id: string) {
+    if (isRemoteMember) {
+      markRead.mutate(id);
+      return;
+    }
+    update((s) => ({
+      ...s,
+      notices: s.notices.map((row) => (row.id === id ? { ...row, read: true } : row)),
+    }));
+  }
+
+  function markAllRead() {
+    if (isRemoteMember) {
+      for (const item of items) {
+        if (!item.read) markRead.mutate(item.id);
+      }
+      return;
+    }
+    update((s) => ({ ...s, notices: s.notices.map((n) => ({ ...n, read: true })) }));
+  }
+
   return (
     <div className="page narrow">
       <Header
@@ -197,13 +285,7 @@ export function Notifications() {
             </button>
           ))}
         </div>
-        <button
-          className="text-action"
-          disabled={state.notices.every((n) => n.read)}
-          onClick={() =>
-            update((s) => ({ ...s, notices: s.notices.map((n) => ({ ...n, read: true })) }))
-          }
-        >
+        <button className="text-action" disabled={items.every((n) => n.read)} onClick={markAllRead}>
           Mark all as read
         </button>
       </div>
@@ -216,14 +298,9 @@ export function Notifications() {
                 to={n.route}
                 className={'data-row ' + (n.read ? '' : 'notification-unread')}
                 key={n.id}
-                onClick={() =>
-                  update((s) => ({
-                    ...s,
-                    notices: s.notices.map((row) =>
-                      row.id === n.id ? { ...row, read: true } : row,
-                    ),
-                  }))
-                }
+                onClick={() => {
+                  if (!n.read) markOneRead(n.id);
+                }}
               >
                 {person ? (
                   <Avatar src={person.avatar} name={person.name} />

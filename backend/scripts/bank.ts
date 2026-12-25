@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { games } from '../../src/games/catalog.ts';
 import { generate } from '../../src/games/engine.ts';
 
-const scoredGames = new Set(['math', 'pattern', 'color', 'logic', 'word', 'trivia', 'advanced']);
+const scoredGames = new Set(games.map(({ id }) => id));
+const choiceGames = new Set(['math', 'pattern', 'color', 'logic', 'word', 'trivia', 'advanced']);
 const question = z
   .object({
     game: z.enum(games.map(({ id }) => id)),
@@ -33,12 +34,12 @@ const question = z
         (typeof row.answer !== 'string' ||
           !row.options.includes(row.answer) ||
           new Set(row.options).size !== row.options.length)) ||
-      (row.pool === 'scored' && (!row.options || !scoredGames.has(row.game)))
+      (row.pool === 'scored' && choiceGames.has(row.game) && !row.options) ||
+      (row.pool === 'scored' && !scoredGames.has(row.game))
     ) {
       ctx.addIssue({
         code: 'custom',
-        message:
-          'Choice questions need distinct options and a matching answer. Only choice games can be scored.',
+        message: 'Choice questions need distinct options and a matching answer.',
       });
     }
   });
@@ -55,6 +56,7 @@ function fingerprint(row: Question) {
         row.tiles,
         row.ink,
         row.game === 'reaction' ? row.revealMs : null,
+        row.game === 'visual' ? row.answer : null,
       ]),
     )
     .digest('hex');
@@ -68,8 +70,8 @@ export function demoBank() {
     for (const difficulty of [1, 2, 3] as const) {
       for (const pool of ['practice', 'scored'] as const) {
         if (pool === 'scored' && !scoredGames.has(id)) continue;
-        const count = id === 'word' || id === 'trivia' ? 1 : 12;
-        for (let i = 0, added = 0; i < 700 && added < count; i++) {
+        const count = id === 'word' || id === 'trivia' ? 20 : 24;
+        for (let i = 0, added = 0; i < 1200 && added < count; i++) {
           const row: Question = { ...generate(id, difficulty, seed + ':' + i), pool };
           const key = fingerprint(row);
           if (seen.has(key)) continue;

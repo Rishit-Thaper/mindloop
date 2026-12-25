@@ -50,13 +50,20 @@ export type PracticeQuestion = {
   answer: string | number | number[];
 };
 
+export type RoundAnswer = string | number | number[];
+
 export type RoundQuestion = {
   game: GameId;
   difficulty: Difficulty;
   prompt: string;
   display: string;
-  options: string[];
+  options?: string[];
   ink?: string | null;
+  tiles?: string[];
+  columns?: number;
+  revealMs?: number;
+  hint?: string;
+  lit?: number[];
 };
 
 export type ApiRound = {
@@ -216,7 +223,7 @@ export const api = {
   findPlayer: (username: string, signal?: AbortSignal) =>
     get<PublicPlayer[]>(`/players?${qs({ username })}`, signal),
   startRound: (input: StartGameInput) => post<ApiRound>('/rounds/start', input),
-  submitRound: (roundId: string, answer: string) =>
+  submitRound: (roundId: string, answer: RoundAnswer) =>
     post<ApiRound>('/rounds/submit', { roundId, answer }),
   competitions: (signal?: AbortSignal) => get<ApiCompetition[]>('/competitions', signal),
   competition: (id: string, signal?: AbortSignal) =>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AppLink as Link } from '../navigation/AppNavigation';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   Award,
@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useStore } from '../state/store';
+import { LevelUpOverlay } from './LevelUpOverlay';
 export const icons = {
   award: Award,
   brain: Brain,
@@ -233,25 +234,7 @@ export function Modal({
   );
 }
 export function LevelDialog() {
-  const { levelUp, dismissLevel } = useStore();
-  return (
-    <AnimatePresence>
-      {levelUp !== null && (
-        <Modal title="Level up!" onClose={dismissLevel}>
-          <div className="celebration">
-            <span className="icon-tile gold">
-              <Zap size={36} />
-            </span>
-            <h2>Level {levelUp}</h2>
-            <p>You earned 50 MindCoins and moved up on the progression map.</p>
-            <Link className="button primary" to="/progress" onClick={dismissLevel}>
-              View progression
-            </Link>
-          </div>
-        </Modal>
-      )}
-    </AnimatePresence>
-  );
+  return <LevelUpOverlay />;
 }
 export async function shareText(text: string, toast: (msg: string) => void, url?: string) {
   try {

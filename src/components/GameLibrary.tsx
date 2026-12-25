@@ -2,17 +2,18 @@ import { LockKeyhole, Play } from 'lucide-react';
 import { AppLink as Link } from '../navigation/AppNavigation';
 import { gameInfo, type GameId } from '../games/catalog';
 import { difficultyFor, difficultyName } from '../games/engine';
-import { canPlayGame } from '../state/mock';
+import { canPlayGame, levelFor } from '../state/mock';
 import { useStore } from '../state/store';
 import { LibraryArt } from './LibraryArt';
 
 export function GameCard({ id }: { id: GameId }) {
-  const { state, access } = useStore();
+  const { state, access, isRemoteMember, remoteSnapshot } = useStore();
   const game = gameInfo(id);
   const plays = state.wins.filter((result) => result.game === id);
   const best = plays.reduce((score, result) => Math.max(score, result.score), 0);
   const locked = !canPlayGame(state, game);
-  const difficulty = difficultyName(difficultyFor(plays.length));
+  const playerLevel = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
+  const difficulty = difficultyName(difficultyFor(plays.length, playerLevel));
   const detail =
     access === 'guest'
       ? 'Practice'

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { GameRound } from '../components/GameRound';
+import { RemoteScoredRound } from '../components/RemoteScoredRound';
+import { api } from '../services/api';
+import { prefetchPracticePack } from '../services/queries';
 import {
   generate,
   nextUnique,
@@ -11,6 +14,7 @@ import {
 } from '../games/engine';
 import { games, type GameId } from '../games/catalog';
 import { orderedGames } from '../state/mock';
+import { levelFor } from '../state/mock';
 import { useStore } from '../state/store';
 import { accessFor } from '../state/access';
 import type { State } from '../state/types';
@@ -20,18 +24,29 @@ function forPractice(challenge: Challenge) {
     return { ...challenge, id: 'practice:' + challenge.id };
   return challenge;
 }
-function round(state: State, index: number, requested: GameId | null, recent: Challenge[]) {
+function round(
+  state: State,
+  index: number,
+  requested: GameId | null,
+  recent: Challenge[],
+  playerLevel = levelFor(state.xp),
+) {
   const catalog = orderedGames(state);
   const list = requested
     ? [...catalog.filter((g) => g.id === requested), ...catalog.filter((g) => g.id !== requested)]
     : catalog;
   const game = list[index % list.length].id;
-  const wins = accessFor(state.profile.id) === 'guest' ? [] : state.wins;
-  const difficulty = difficultyFor(wins.filter((w) => w.game === game).length);
-  return nextUnique(game, difficulty, uid(), [
-    ...wins.slice(0, 40).map((w) => w.fingerprint),
-    ...recent.map(fingerprint),
-  ]);
+  const guest = accessFor(state.profile.id) === 'guest';
+  const wins = guest ? [] : state.wins;
+  const effectiveLevel = guest ? 1 : playerLevel;
+  const difficulty = difficultyFor(wins.filter((w) => w.game === game).length, effectiveLevel);
+  return nextUnique(
+    game,
+    difficulty,
+    uid(),
+    [...wins.slice(0, 40).map((w) => w.fingerprint), ...recent.map(fingerprint)],
+    effectiveLevel,
+  );
 }
 function GameFeed({
   initialGame,
@@ -44,7 +59,8 @@ function GameFeed({
   difficulty: Difficulty;
   saved: Challenge | undefined;
 }) {
-  const { state } = useStore();
+  const { state, isRemoteMember, remoteSnapshot } = useStore();
+  const playerLevel = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
   const [list, setList] = useState(() => {
     const rows: Challenge[] = [];
     for (let i = 0; i < 5; i++)
@@ -52,8 +68,8 @@ function GameFeed({
         i === 0 && saved
           ? forPractice(saved)
           : i === 0 && initialGame && seed
-            ? forPractice(generate(initialGame, difficulty, seed))
-            : round(state, i, initialGame, rows),
+            ? forPractice(generate(initialGame, difficulty, seed, playerLevel))
+            : round(state, i, initialGame, rows, playerLevel),
       );
     return rows;
   });
@@ -63,15 +79,69 @@ function GameFeed({
   const pending = useRef(false);
   const touch = useRef<{ x: number; y: number; index: number } | null>(null);
   const wheel = useRef({ distance: 0, last: 0, lockedUntil: 0 });
+  const prefetched = useRef(new Set<string>());
+
+  // Prefetch practice packs only for guest/local play (remote members preload scored rounds directly).
+  useEffect(() => {
+    if (isRemoteMember) return;
+    const upcoming = list[index + 1];
+    if (!upcoming) return;
+    const key = `${upcoming.game}:${upcoming.difficulty}`;
+    if (prefetched.current.has(key)) return;
+    prefetched.current.add(key);
+    void prefetchPracticePack(upcoming.game, upcoming.difficulty).catch(() => {});
+  }, [index, list, isRemoteMember]);
+
+  // Swap upcoming unseen practice slots with database-backed questions for guest/local play.
+  useEffect(() => {
+    let cancelled = false;
+    if (isRemoteMember) return;
+    const target = list[index];
+    if (!target || target.id.startsWith('db:')) return;
+    if (saved || (index === 0 && seed)) return;
+    void api
+      .practicePack(target.game, target.difficulty)
+      .then((pack) => {
+        if (cancelled || !pack.length) return;
+        const pick = pack[Math.floor(Math.random() * pack.length)];
+        setList((previous) =>
+          previous.map((item, position) =>
+            position <= index || item.id.startsWith('db:') || item.game !== pick.game
+              ? item
+              : {
+                  ...item,
+                  id: `db:${pick.id}`,
+                  difficulty: pick.difficulty,
+                  prompt: pick.prompt,
+                  display: pick.display,
+                  hint: pick.hint,
+                  options: pick.options,
+                  tiles: pick.tiles,
+                  columns: pick.columns,
+                  revealMs: pick.revealMs,
+                  ink: pick.ink,
+                  answer: pick.answer,
+                },
+          ),
+        );
+      })
+      .catch(() => {
+        // Offline or API not started — keep seamless local procedural practice.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [index, list, saved, seed]);
 
   useEffect(() => {
     if (index < list.length - 2) return;
     setList((previous) => {
       const rows = [...previous];
-      for (let i = 0; i < 3; i++) rows.push(round(state, rows.length, initialGame, rows.slice(-8)));
+      for (let i = 0; i < 3; i++)
+        rows.push(round(state, rows.length, initialGame, rows.slice(-8), playerLevel));
       return rows;
     });
-  }, [index, list.length, initialGame, state]);
+  }, [index, list.length, initialGame, state, playerLevel]);
   const go = useCallback(
     (position: number) => {
       const container = viewport.current;
@@ -175,16 +245,27 @@ function GameFeed({
         >
           {list.map((challenge, i) => (
             <div className="snap-game" key={challenge.id} inert={i !== index}>
-              <GameRound
-                challenge={challenge}
-                key={replays[challenge.id] ?? 0}
-                active={i === index}
-                previous={i > 0 ? () => scroll(-1) : undefined}
-                next={() => scroll(1)}
-                replay={() =>
-                  setReplays((r) => ({ ...r, [challenge.id]: (r[challenge.id] ?? 0) + 1 }))
-                }
-              />
+              {isRemoteMember && !saved ? (
+                <RemoteScoredRound
+                  game={challenge.game}
+                  difficulty={challenge.difficulty}
+                  active={i === index}
+                  preload={i === index + 1}
+                  previous={i > 0 ? () => scroll(-1) : undefined}
+                  next={() => scroll(1)}
+                />
+              ) : (
+                <GameRound
+                  challenge={challenge}
+                  key={replays[challenge.id] ?? 0}
+                  active={i === index}
+                  previous={i > 0 ? () => scroll(-1) : undefined}
+                  next={() => scroll(1)}
+                  replay={() =>
+                    setReplays((r) => ({ ...r, [challenge.id]: (r[challenge.id] ?? 0) + 1 }))
+                  }
+                />
+              )}
             </div>
           ))}
         </div>

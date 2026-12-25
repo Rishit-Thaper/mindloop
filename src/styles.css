@@ -2149,8 +2149,9 @@ legend {
   color: #414141;
 }
 .reaction-pad.go {
-  background: #575757;
+  background: #16a34a;
   color: white;
+  border-color: #16a34a;
 }
 .game-message {
   min-height: 20px;

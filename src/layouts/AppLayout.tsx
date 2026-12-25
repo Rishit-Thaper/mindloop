@@ -15,10 +15,14 @@ const mainNav = [
 ];
 
 export function Layout() {
-  const { state, access } = useStore();
+  const { state, access, isRemoteMember, remoteSnapshot } = useStore();
   const guest = access === 'guest';
   const { pathname, search } = useLocation();
-  const unread = guest ? 0 : state.notices.filter((notice) => !notice.read).length;
+  const unread = guest
+    ? 0
+    : isRemoteMember
+      ? (remoteSnapshot?.unreadNotifications ?? 0)
+      : state.notices.filter((notice) => !notice.read).length;
   const gameRoute = pathname === '/play' || (!guest && ['/daily/play', '/boss'].includes(pathname));
 
   useEffect(() => {

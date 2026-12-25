@@ -5,6 +5,7 @@ import { ChevronRight, Crown, Gamepad2, Globe2, RotateCw, Swords, Trophy, Zap } 
 import { motion } from 'motion/react';
 import { Avatar, Bar, Coin, Header } from '../components/ui';
 import { GameRound } from '../components/GameRound';
+import { RemoteCompetitions } from '../components/RemoteCompetitions';
 import { categories, gameInfo } from '../games/catalog';
 import { generate, seededRandom, type Result } from '../games/engine';
 import { finishDuel } from '../state/economy';
@@ -158,6 +159,12 @@ export function Leaderboard() {
 }
 type Phase = 'ready' | 'matching' | 'countdown' | 'playing' | 'result';
 export function Multiplayer() {
+  const { isRemoteMember } = useStore();
+  if (isRemoteMember) return <RemoteCompetitions />;
+  return <SimulatedMultiplayer />;
+}
+
+function SimulatedMultiplayer() {
   const { state, update } = useStore();
   const [phase, setPhase] = useState<Phase>('ready');
   const [round, setRound] = useState(() => uid());
