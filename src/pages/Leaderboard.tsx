@@ -3,17 +3,170 @@ import { useSearchParams } from 'react-router-dom';
 import { AppLink as Link } from '../navigation/AppNavigation';
 import { ChevronRight, Crown, Gamepad2, Globe2, RotateCw, Swords, Trophy, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Avatar, Bar, Coin, Header } from '../components/ui';
+import { Avatar, Bar, Coin, Empty, Header } from '../components/ui';
 import { GameRound } from '../components/GameRound';
 import { RemoteCompetitions } from '../components/RemoteCompetitions';
-import { categories, gameInfo } from '../games/catalog';
+import { categories, gameInfo, games, type GameId } from '../games/catalog';
 import { generate, seededRandom, type Result } from '../games/engine';
+import { useLeaderboardQuery } from '../services/queries';
+import { avatarSrcForSlug } from '../state/avatars';
 import { finishDuel } from '../state/economy';
 import { levelFor, people } from '../state/mock';
 import { useStore } from '../state/store';
 import { dayKey, shiftDay, uid } from '../utils/date';
-const ranges = ['Daily', 'Weekly', 'All time', 'Friends', 'Regional'];
+
+const remoteRanges = [
+  { label: 'Daily', value: 'daily' as const },
+  { label: 'Weekly', value: 'weekly' as const },
+  { label: 'All time', value: 'all' as const },
+];
+
 export function Leaderboard() {
+  const { isRemoteMember } = useStore();
+  if (isRemoteMember) return <RemoteLeaderboard />;
+  return <LocalLeaderboard />;
+}
+
+function RemoteLeaderboard() {
+  const [query, setQuery] = useSearchParams();
+  const rawRange = query.get('range');
+  const range: 'daily' | 'weekly' | 'all' =
+    rawRange === 'weekly' || rawRange === 'all' ? rawRange : 'daily';
+  const [gameFilter, setGameFilter] = useState<string>('all');
+  const board = useLeaderboardQuery(
+    range,
+    gameFilter === 'all' ? undefined : (gameFilter as GameId),
+  );
+  const list = board.data ?? [];
+  const selfRow = list.find((entry) => entry.is_self);
+
+  return (
+    <div className="page">
+      <Header title="Leaderboard" sub="Live verified rankings" />
+      <Link to="/multiplayer" className="duel-banner">
+        <span className="icon-tile violet">
+          <Swords size={26} />
+        </span>
+        <span>
+          <strong>Brain Duel &amp; Stake Challenges</strong>
+          <small>Race real players live or challenge friends with MindCoins.</small>
+        </span>
+        <ChevronRight size={22} />
+      </Link>
+      <div className="leader-controls">
+        <div className="chips">
+          {remoteRanges.map((item) => (
+            <button
+              key={item.value}
+              className={range === item.value ? 'active' : ''}
+              onClick={() =>
+                setQuery(item.value === 'daily' ? {} : { range: item.value }, { replace: true })
+              }
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <select
+          value={gameFilter}
+          onChange={(e) => setGameFilter(e.target.value)}
+          aria-label="Leaderboard game"
+        >
+          <option value="all">All games</option>
+          {games.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {list.length > 0 ? (
+        <>
+          <section className="panel podium" aria-label="Top three players">
+            {[1, 0, 2].map((i) => {
+              const person = list[i];
+              if (!person) return <div key={i} />;
+              return (
+                <Link
+                  to={person.is_self ? '/profile' : '/user/' + person.username}
+                  className={'podium-person podium-' + i}
+                  key={person.id}
+                >
+                  {i === 0 && <Crown size={25} fill="currentColor" />}
+                  <Avatar
+                    src={avatarSrcForSlug(person.avatar)}
+                    name={person.display_name}
+                    size={i === 0 ? 76 : 60}
+                  />
+                  <strong>{person.display_name}</strong>
+                  <small>{Number(person.score).toLocaleString()} pts</small>
+                  <div className="podium-step">{i + 1}</div>
+                </Link>
+              );
+            })}
+          </section>
+          <section className="panel block">
+            <div className="section-head">
+              <h2>
+                {range === 'daily' ? 'Daily' : range === 'weekly' ? 'Weekly' : 'All-time'} rankings
+              </h2>
+              {selfRow && <span className="pill">You’re #{selfRow.rank}</span>}
+            </div>
+            {list.map((person, i) => (
+              <div
+                className={'data-row leaderboard-row ' + (person.is_self ? 'rank-self' : '')}
+                key={person.id}
+              >
+                <span className={'rank rank-' + i}>{person.rank}</span>
+                <Link
+                  to={person.is_self ? '/profile' : '/user/' + person.username}
+                  className="inline"
+                  style={{ flex: 1, minWidth: 0 }}
+                >
+                  <Avatar
+                    src={avatarSrcForSlug(person.avatar)}
+                    name={person.display_name}
+                    size={42}
+                  />
+                  <span>
+                    <strong>
+                      {person.display_name}
+                      {person.is_self ? ' · You' : ''}
+                    </strong>
+                    <small>
+                      @{person.username} · Level {person.level}
+                    </small>
+                  </span>
+                </Link>
+                <b>
+                  {Number(person.score).toLocaleString()} <small>pts</small>
+                </b>
+                {!person.is_self && (
+                  <Link
+                    to={`/multiplayer?tab=stake&opponent=${encodeURIComponent(person.username)}`}
+                    className="icon-button"
+                    aria-label={`Challenge ${person.display_name}`}
+                  >
+                    <Swords size={16} />
+                  </Link>
+                )}
+              </div>
+            ))}
+          </section>
+        </>
+      ) : (
+        <Empty
+          title={board.isLoading ? 'Loading rankings…' : 'No verified scores yet'}
+          text="Play a round in Play to claim the #1 spot!"
+        />
+      )}
+    </div>
+  );
+}
+
+const ranges = ['Daily', 'Weekly', 'All time', 'Friends', 'Regional'];
+function LocalLeaderboard() {
   const { state } = useStore();
   const [query, setQuery] = useSearchParams();
   const workout = query.get('event') === 'workout';
@@ -58,15 +211,15 @@ export function Leaderboard() {
     <div className="page">
       <Header
         title="Leaderboard"
-        sub={workout ? 'Today’s workout · simulated rankings' : 'Local prototype rankings'}
+        sub={workout ? 'Today’s speed run · local rankings' : 'Local prototype rankings'}
       />
       <Link to="/multiplayer" className="duel-banner">
         <span className="icon-tile violet">
           <Swords size={26} />
         </span>
         <span>
-          <strong>Brain Duel</strong>
-          <small>Go head-to-head with a simulated opponent.</small>
+          <strong>Brain Duel &amp; Stake Challenges</strong>
+          <small>Go head-to-head or stake MindCoins against other players.</small>
         </span>
         <ChevronRight size={22} />
       </Link>
@@ -157,13 +310,14 @@ export function Leaderboard() {
     </div>
   );
 }
-type Phase = 'ready' | 'matching' | 'countdown' | 'playing' | 'result';
+
 export function Multiplayer() {
   const { isRemoteMember } = useStore();
   if (isRemoteMember) return <RemoteCompetitions />;
   return <SimulatedMultiplayer />;
 }
 
+type Phase = 'ready' | 'matching' | 'countdown' | 'playing' | 'result';
 function SimulatedMultiplayer() {
   const { state, update } = useStore();
   const [phase, setPhase] = useState<Phase>('ready');

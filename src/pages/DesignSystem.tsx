@@ -134,7 +134,7 @@ export function DesignSystem() {
 
       <DailyBanner
         heading="Daily challenge"
-        detail="3 games · About 3 min"
+        detail="25 games · 4 random categories"
         to="/daily"
         action="View challenge"
       />

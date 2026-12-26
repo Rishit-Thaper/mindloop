@@ -48,11 +48,20 @@ export function AppNavigation({ children }: { children: ReactNode }) {
       preloadPage(to);
       if (to === location.pathname + location.search && !options?.state) return;
       if (isTab(to)) {
-        if (anchor) {
-          pending.current = { from: location.key, tabKey: anchor, to, options };
+        const cleanOptions: NavigateOptions = {
+          ...options,
+          replace: true,
+          state: {
+            ...(options?.state as Record<string, unknown> | null),
+            mindloopTabKey: undefined,
+          },
+        };
+        if (anchor && anchor !== location.key) {
+          pending.current = { from: location.key, tabKey: anchor, to, options: cleanOptions };
           navigate(-1);
         } else {
-          navigate(to, { ...options, replace: true });
+          pending.current = null;
+          navigate(to, cleanOptions);
         }
         return;
       }

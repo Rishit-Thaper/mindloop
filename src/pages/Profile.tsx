@@ -13,28 +13,79 @@ import {
   Leaf,
   Settings,
   Share2,
+  Swords,
   Zap,
 } from 'lucide-react';
 import { Avatar, Bar, Coin, Empty, Header, Modal, shareText, SymbolIcon } from '../components/ui';
+import { MascotPet } from '../components/MascotPet';
+import { ProfileBanner } from '../components/ProfileBanner';
+import {
+  useAchievementsQuery,
+  useCompetitionsQuery,
+  useCreatePostMutation,
+  usePublicProfileQuery,
+  useToggleFollowMutation,
+} from '../services/queries';
+import { avatarSrcForSlug } from '../state/avatars';
 import { gameInfo } from '../games/catalog';
 import { currentStreak, longestStreak } from '../state/economy';
-import { achievementList, levelFor, people } from '../state/mock';
+import { achievementList, levelFor, people, xpForLevel } from '../state/mock';
 import { useStore } from '../state/store';
 import type { Post } from '../state/types';
 import { shortDate, uid } from '../utils/date';
 export function Profile() {
   const { state, update, toast, isRemoteMember, remoteSnapshot } = useStore();
   const { profile } = state;
+  const achievementsQuery = useAchievementsQuery(isRemoteMember);
+  const competitionsQuery = useCompetitionsQuery(isRemoteMember);
+  const createPost = useCreatePostMutation();
   const [tab, setTab] = useState('Achievements');
   const [selected, setSelected] = useState<(typeof achievementList)[number]>();
   const [published, setPublished] = useState(false);
   const level = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
   const streak = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state);
-  const redirected = state.decisions.filter((d) => d.action === 'play').length;
-  const tabs = ['Achievements', 'Statistics', 'Saved challenges', 'Game history'];
+  const activeBanner = isRemoteMember
+    ? (remoteSnapshot?.progress?.cosmetics?.activeBanner ?? 'default')
+    : 'default';
+  const customBanner = isRemoteMember
+    ? (remoteSnapshot?.progress?.cosmetics?.customBanner ?? null)
+    : null;
+  const activePet = isRemoteMember
+    ? (remoteSnapshot?.progress?.cosmetics?.activePet ?? 'pet_loop')
+    : 'pet_loop';
+  const unlockedKinds = isRemoteMember
+    ? (achievementsQuery.data ?? []).map((row) => row.kind)
+    : state.achievements;
+  const tabs = ['Achievements', 'Statistics', 'Saved challenges', 'Game history', 'Challenges'];
+  const myId = remoteSnapshot?.profile?.id ?? '';
+  const allRooms = competitionsQuery.data ?? [];
+  const finishedRooms = allRooms.filter((room) => room.status === 'finished');
+  const wonCount = finishedRooms.filter((room) => room.winnerId === myId).length;
+  const drawCount = finishedRooms.filter((room) => room.winnerId === null).length;
+  const lostCount = finishedRooms.length - wonCount - drawCount;
   function publish() {
-    if (!selected || !state.achievements.includes(selected.id) || state.preferences.privateProfile)
+    if (!selected || !unlockedKinds.includes(selected.id) || state.preferences.privateProfile)
       return;
+    if (isRemoteMember) {
+      createPost.mutate(
+        {
+          title: selected.title,
+          caption: 'I unlocked ' + selected.title + ' on MindLoop!',
+          tag: 'ACHIEVEMENT UNLOCKED',
+          value: '★',
+          unit: selected.title,
+          tone: selected.tone,
+        },
+        {
+          onSuccess: () => {
+            toast('Achievement published to Feed');
+            setPublished(true);
+          },
+          onError: () => toast('Reach Level 5 to publish posts to the Feed.'),
+        },
+      );
+      return;
+    }
     const post: Post = {
       id: uid(),
       author: profile.id,
@@ -63,16 +114,14 @@ export function Profile() {
         }
       />
       <section className="panel profile-card">
-        <div
-          className={
-            'profile-cover ' + (state.activeRewards.includes('profile') ? 'violet' : profile.theme)
-          }
-        >
-          <div className="profile-cover-shape" />
+        <ProfileBanner banner={activeBanner} customBanner={customBanner}>
           <span className="pill">
             <Zap size={15} fill="currentColor" /> Level {level}
           </span>
-        </div>
+          <span className="profile-pet-badge" title="Your mascot pet">
+            <MascotPet pet={activePet} size={46} />
+          </span>
+        </ProfileBanner>
         <div className="profile-info">
           <div className="profile-top">
             <Avatar
@@ -102,7 +151,7 @@ export function Profile() {
             </Link>
           )}
         </div>
-        <div className="profile-stats">
+        <div className="profile-stats profile-stats-four">
           <div>
             <strong>{state.wins.length}</strong>
             <small>Challenges</small>
@@ -121,26 +170,8 @@ export function Profile() {
             <strong>{state.xp.toLocaleString()}</strong>
             <small>Total XP</small>
           </div>
-          <div>
-            <strong>{redirected * 3}m</strong>
-            <small>Est. time reclaimed</small>
-          </div>
         </div>
       </section>
-      <nav className="profile-shortcuts" aria-label="Your practice">
-        <Link to="/streak">
-          <Flame size={17} /> Streak
-        </Link>
-        <Link to="/shop">
-          <Coin /> {state.coins.toLocaleString()} MindCoins
-        </Link>
-        <Link to="/progress">
-          <Zap size={17} /> Progress
-        </Link>
-        <Link to="/wellbeing">
-          <Leaf size={17} /> Wellbeing
-        </Link>
-      </nav>
       <div className="seg-tabs shop-tabs">
         {tabs.map((t) => (
           <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
@@ -151,7 +182,7 @@ export function Profile() {
       {tab === 'Achievements' && (
         <div className="achievement-grid">
           {achievementList.map((a) => {
-            const earned = state.achievements.includes(a.id);
+            const earned = unlockedKinds.includes(a.id);
             return (
               <button
                 key={a.id}
@@ -272,6 +303,70 @@ export function Profile() {
             }
           />
         ))}
+      {tab === 'Challenges' && (
+        <div className="panel block">
+          <div className="section-head">
+            <h2>Challenge history</h2>
+            <Swords size={20} />
+          </div>
+          <div className="profile-stats profile-stats-four">
+            <div>
+              <strong>{wonCount}</strong>
+              <small>Won</small>
+            </div>
+            <div>
+              <strong>{lostCount}</strong>
+              <small>Lost</small>
+            </div>
+            <div>
+              <strong>{drawCount}</strong>
+              <small>Draws</small>
+            </div>
+            <div>
+              <strong>{allRooms.length}</strong>
+              <small>Total</small>
+            </div>
+          </div>
+          {allRooms.length ? (
+            allRooms.map((room) => {
+              const opponent = room.players.find((player) => player.id !== myId);
+              const outcome =
+                room.status === 'finished'
+                  ? room.winnerId === myId
+                    ? 'Won'
+                    : room.winnerId === null
+                      ? 'Draw'
+                      : 'Lost'
+                  : room.status[0].toUpperCase() + room.status.slice(1);
+              return (
+                <Link key={room.id} className="data-row" to={`/multiplayer?room=${room.id}`}>
+                  <span className="icon-tile violet">
+                    <Swords size={18} />
+                  </span>
+                  <span>
+                    <strong>
+                      {gameInfo(room.game).name} ·{' '}
+                      {room.kind === 'duel' ? 'Brain Duel' : `${room.stake} coins`}
+                    </strong>
+                    <small>{opponent ? `vs @${opponent.username}` : 'Open match'}</small>
+                  </span>
+                  <b>{outcome}</b>
+                </Link>
+              );
+            })
+          ) : (
+            <Empty
+              title="No challenges yet"
+              text="Play a live Brain Duel or stake MindCoins against another player."
+              action={
+                <Link className="button primary" to="/multiplayer">
+                  Go to Duel &amp; Stakes
+                </Link>
+              }
+            />
+          )}
+        </div>
+      )}
       {selected && (
         <Modal title={selected.title} onClose={() => setSelected(undefined)}>
           <div className="celebration">
@@ -279,7 +374,7 @@ export function Profile() {
               <SymbolIcon name={selected.icon} size={35} />
             </span>
             <p>{selected.description}</p>
-            {state.achievements.includes(selected.id) && (
+            {unlockedKinds.includes(selected.id) && (
               <div className="wrap-actions">
                 <button
                   className="button soft"
@@ -417,16 +512,92 @@ export function EditProfile() {
   );
 }
 export function PublicProfile() {
-  const { id } = useParams(),
-    { state, update } = useStore();
-  const person = people.find((p) => p.id === id);
-  if (!person)
+  const { id } = useParams();
+  const { state, update } = useStore();
+  const localPerson = people.find((p) => p.id === id);
+  const remoteQuery = usePublicProfileQuery(id, !localPerson && Boolean(id));
+  const toggleFollow = useToggleFollowMutation();
+
+  if (remoteQuery.data) {
+    const p = remoteQuery.data;
+    return (
+      <div className="page narrow">
+        <Header title={p.display_name} back="/leaderboard" />
+        <section className="panel profile-card">
+          <ProfileBanner banner={p.cosmetics.activeBanner} customBanner={p.cosmetics.customBanner}>
+            <span className="pill">
+              <Zap size={16} /> Level {p.level}
+            </span>
+            <span className="profile-pet-badge" title="Mascot pet">
+              <MascotPet pet={p.cosmetics.activePet} size={46} />
+            </span>
+          </ProfileBanner>
+          <div className="profile-info">
+            <div className="profile-top">
+              <Avatar src={avatarSrcForSlug(p.avatar)} name={p.display_name} size={88} />
+              {!p.isSelf && (
+                <div className="wrap-actions">
+                  <button
+                    className={'button ' + (p.isFollowing ? 'soft' : 'primary')}
+                    disabled={toggleFollow.isPending}
+                    onClick={() => toggleFollow.mutate(p.username)}
+                  >
+                    {p.isFollowing ? 'Unfollow' : 'Follow'}
+                  </button>
+                  <Link
+                    className="button soft"
+                    to={`/multiplayer?tab=stake&opponent=${encodeURIComponent(p.username)}`}
+                  >
+                    <Swords size={16} /> Challenge
+                  </Link>
+                </div>
+              )}
+            </div>
+            <h2>{p.display_name}</h2>
+            <p className="muted">@{p.username}</p>
+            <p>{p.bio || 'Focused on better scrolling.'}</p>
+            <div className="inline profile-social">
+              <strong>
+                {p.followers} <span>followers</span>
+              </strong>
+              <strong>
+                {p.following} <span>following</span>
+              </strong>
+            </div>
+          </div>
+          <div className="profile-stats">
+            <div>
+              <strong>{p.wins}</strong>
+              <small>Wins</small>
+            </div>
+            <div>
+              <strong>
+                {p.streak} <Flame size={15} />
+              </strong>
+              <small>Streak</small>
+            </div>
+            <div>
+              <strong>{p.xp.toLocaleString()}</strong>
+              <small>XP</small>
+            </div>
+            <div>
+              <strong>{Number(p.totalScore).toLocaleString()}</strong>
+              <small>Score</small>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (!localPerson)
     return (
       <div className="page narrow">
         <Header title="Player profile" back="/feed" />
-        <Empty title="Player unavailable" />
+        <Empty title={remoteQuery.isLoading ? 'Loading profile…' : 'Player unavailable'} />
       </div>
     );
+  const person = localPerson;
   const following = state.followed.includes(person.id);
   return (
     <div className="page narrow">
@@ -472,7 +643,7 @@ export function PublicProfile() {
             <small>Challenges</small>
           </div>
           <div>
-            <strong>{person.level * 240}</strong>
+            <strong>{xpForLevel(person.level).toLocaleString()}</strong>
             <small>XP</small>
           </div>
           <div>

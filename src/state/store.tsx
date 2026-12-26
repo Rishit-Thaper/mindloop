@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { PlayerSnapshot } from '../services/api';
-import { useMeQuery } from '../services/queries';
+import { native } from '../services/native';
+import { queryClient, queryKeys, useMeQuery } from '../services/queries';
 import { openAccount, repository } from '../services/repository';
 import { accessFor, GUEST_ID, SIGNED_OUT_ID } from './access';
 import { avatarSrcForSlug } from './avatars';
@@ -36,6 +37,8 @@ const Store = createContext<{
   toast: (message: string) => void;
   levelUp: number | null;
   dismissLevel: () => void;
+  streakCelebration: { streak: number; goal: number } | null;
+  dismissStreakCelebration: () => void;
   reset: () => void;
 }>({} as never);
 
@@ -83,8 +86,13 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const current = useRef(state);
   const [message, setMessage] = useState('');
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  const [streakCelebration, setStreakCelebration] = useState<{
+    streak: number;
+    goal: number;
+  } | null>(null);
   const [remoteSnapshot, setRemoteSnapshot] = useState<PlayerSnapshot | null>(null);
   const lastRemoteLevel = useRef<number | null>(null);
+  const lastRemoteStreak = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Silently check for an active Supabase session cookie through the same-origin /api proxy.
@@ -100,6 +108,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
 
   const syncRemoteSnapshot = useCallback((snapshot: PlayerSnapshot) => {
     const serverLevel = snapshot.progress?.level ?? null;
+    const serverStreak = snapshot.progress?.streak ?? null;
+    const goal = snapshot.progress?.streakGoal ?? snapshot.profile?.streak_goal ?? 7;
     if (
       snapshot.profile &&
       lastRemoteLevel.current !== null &&
@@ -108,9 +118,16 @@ export function StateProvider({ children }: { children: ReactNode }) {
     ) {
       setLevelUp(serverLevel);
     }
-    if (snapshot.profile && serverLevel !== null) {
-      lastRemoteLevel.current = serverLevel;
+    if (
+      snapshot.profile &&
+      lastRemoteStreak.current !== null &&
+      serverStreak !== null &&
+      serverStreak > lastRemoteStreak.current
+    ) {
+      setStreakCelebration({ streak: serverStreak, goal });
     }
+    if (snapshot.profile && serverLevel !== null) lastRemoteLevel.current = serverLevel;
+    if (snapshot.profile && serverStreak !== null) lastRemoteStreak.current = serverStreak;
     setRemoteSnapshot(snapshot);
     const next = hydrateRemoteState(snapshot, current.current);
     current.current = next;
@@ -158,10 +175,13 @@ export function StateProvider({ children }: { children: ReactNode }) {
       repository.save(after.profile.id, after);
       if (levelFor(after.xp) > levelFor(before.xp)) setLevelUp(levelFor(after.xp));
       const earned = after.achievements.find((id) => !before.achievements.includes(id));
-      if (earned)
+      if (earned) {
         toast('Achievement unlocked · ' + achievementList.find((a) => a.id === earned)?.title);
-      else if (currentStreak(after) > currentStreak(before)) {
-        toast('🔥 ' + currentStreak(after) + '-day streak!');
+      } else if (currentStreak(after) > currentStreak(before)) {
+        setStreakCelebration({
+          streak: currentStreak(after),
+          goal: after.onboarding?.streakGoal ?? 7,
+        });
       }
       return after;
     },
@@ -177,6 +197,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     if (!isRemoteAccountId(id)) {
       setRemoteSnapshot(null);
       lastRemoteLevel.current = null;
+      lastRemoteStreak.current = null;
     }
   }, []);
 
@@ -194,17 +215,25 @@ export function StateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
-      document.documentElement.dataset.theme =
+      const resolved =
         state.preferences.theme === 'system'
           ? media.matches
             ? 'dark'
             : 'light'
           : state.preferences.theme;
+      document.documentElement.dataset.theme = resolved;
+      native.syncStatusBar(resolved);
     };
     sync();
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, [state.preferences.theme]);
+
+  useEffect(() => {
+    return native.onAppUrlOpen(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.reduce = String(state.preferences.reduced);
@@ -231,6 +260,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
         toast,
         levelUp,
         dismissLevel: () => setLevelUp(null),
+        streakCelebration,
+        dismissStreakCelebration: () => setStreakCelebration(null),
         reset,
       }}
     >

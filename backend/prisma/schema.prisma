@@ -15,28 +15,41 @@ model Profile {
   displayName  String   @map("display_name")
   bio          String   @default("")
   discoverable Boolean  @default(true)
+  streakGoal   Int      @default(7) @map("streak_goal")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  totals            PlayerTotal?
-  ledgerEntries     LedgerEntry[]
-  days              PlayerDay[]
-  notifications     Notification[]
-  hostedRooms       Competition[]  @relation("CompetitionHost")
-  joinedRooms       Competition[]  @relation("CompetitionGuest")
-  wonRooms          Competition[]  @relation("CompetitionWinner")
-  rounds            Round[]
-  duelRequests      DuelRequest[]
+  totals        PlayerTotal?
+  ledgerEntries LedgerEntry[]
+  days          PlayerDay[]
+  protectedDays ProtectedDay[]
+  dailyRuns     DailyRun[]
+  inventory     PlayerInventory[]
+  cosmetics     PlayerCosmetics?
+  achievements  Achievement[]
+  preferences   PlayerPreferences?
+  notifications Notification[]
+  following     Follow[]          @relation("FollowFollower")
+  followers     Follow[]          @relation("FollowTarget")
+  posts         Post[]
+  likes         PostLike[]
+  saves         PostSave[]
+  comments      PostComment[]
+  hostedRooms   Competition[]     @relation("CompetitionHost")
+  joinedRooms   Competition[]     @relation("CompetitionGuest")
+  wonRooms      Competition[]     @relation("CompetitionWinner")
+  rounds        Round[]
+  duelRequests  DuelRequest[]
 
   @@map("profiles")
   @@schema("public")
 }
 
 model Game {
-  id          String @id
+  id          String  @id
   name        String
   category    String
   description String
-  unlockLevel Int    @default(1) @map("unlock_level")
+  unlockLevel Int     @default(1) @map("unlock_level")
   scored      Boolean @default(false)
 
   questions    Question[]
@@ -100,6 +113,178 @@ model PlayerDay {
 
   @@id([playerId, day])
   @@map("player_days")
+  @@schema("public")
+}
+
+model ProtectedDay {
+  playerId  String   @map("player_id") @db.Uuid
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, day])
+  @@map("protected_days")
+  @@schema("public")
+}
+
+model DailyRun {
+  playerId    String   @map("player_id") @db.Uuid
+  day         DateTime @db.Date
+  score       Int
+  accuracy    Int
+  elapsedMs   Int      @map("elapsed_ms")
+  rounds      Int
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, day])
+  @@index([day, elapsedMs(sort: Asc), score(sort: Desc)], map: "daily_runs_day_time_idx")
+  @@map("daily_runs")
+  @@schema("public")
+}
+
+model ShopItem {
+  id          String  @id
+  kind        String
+  name        String
+  description String
+  price       Int
+  consumable  Boolean @default(false)
+  tone        String  @default("mint")
+  icon        String  @default("gift")
+  sortOrder   Int     @default(0) @map("sort_order")
+
+  inventory PlayerInventory[]
+
+  @@map("shop_catalog")
+  @@schema("public")
+}
+
+model PlayerInventory {
+  playerId  String   @map("player_id") @db.Uuid
+  itemId    String   @map("item_id")
+  quantity  Int      @default(0)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  player Profile  @relation(fields: [playerId], references: [id])
+  item   ShopItem @relation(fields: [itemId], references: [id])
+
+  @@id([playerId, itemId])
+  @@map("player_inventory")
+  @@schema("public")
+}
+
+model PlayerCosmetics {
+  playerId     String   @id @map("player_id") @db.Uuid
+  activeBanner String   @default("default") @map("active_banner")
+  customBanner Json     @default("{\"primary\":\"#18181b\",\"accent\":\"#f4f4f5\",\"pattern\":\"grid\"}") @map("custom_banner")
+  activePet    String   @default("pet_loop") @map("active_pet")
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@map("player_cosmetics")
+  @@schema("public")
+}
+
+model Achievement {
+  playerId String   @map("player_id") @db.Uuid
+  kind     String
+  earnedAt DateTime @default(now()) @map("earned_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, kind])
+  @@map("achievements")
+  @@schema("public")
+}
+
+model Follow {
+  followerId String   @map("follower_id") @db.Uuid
+  targetId   String   @map("target_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  follower Profile @relation("FollowFollower", fields: [followerId], references: [id])
+  target   Profile @relation("FollowTarget", fields: [targetId], references: [id])
+
+  @@id([followerId, targetId])
+  @@index([targetId], map: "follows_target_idx")
+  @@map("follows")
+  @@schema("public")
+}
+
+model Post {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  title     String
+  caption   String   @default("")
+  tag       String   @default("MILESTONE")
+  value     String   @default("★")
+  unit      String   @default("")
+  tone      String   @default("mint")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  author   Profile       @relation(fields: [authorId], references: [id])
+  likes    PostLike[]
+  saves    PostSave[]
+  comments PostComment[]
+
+  @@index([createdAt(sort: Desc)], map: "posts_created_idx")
+  @@map("posts")
+  @@schema("public")
+}
+
+model PostLike {
+  postId    String   @map("post_id") @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post   Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([postId, playerId])
+  @@map("post_likes")
+  @@schema("public")
+}
+
+model PostSave {
+  postId    String   @map("post_id") @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post   Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@id([postId, playerId])
+  @@map("post_saves")
+  @@schema("public")
+}
+
+model PostComment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post   Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author Profile @relation(fields: [authorId], references: [id])
+
+  @@index([postId, createdAt(sort: Asc)], map: "post_comments_post_idx")
+  @@map("post_comments")
+  @@schema("public")
+}
+
+model PlayerPreferences {
+  playerId  String   @id @map("player_id") @db.Uuid
+  data      Json     @default("{}")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  player Profile @relation(fields: [playerId], references: [id])
+
+  @@map("player_preferences")
   @@schema("public")
 }
 

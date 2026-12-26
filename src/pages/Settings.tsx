@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Avatar, Empty, Header, Modal, Toggle } from '../components/ui';
-import type { ApiNotification } from '../services/api';
+import { api, type ApiNotification } from '../services/api';
+import { playSound } from '../services/sound';
 import {
   useLogoutMutation,
   useMarkNotificationReadMutation,
@@ -77,13 +78,27 @@ function SettingsLink({
   );
 }
 export function Settings() {
-  const { state, update, select, reset, toast, isRemoteMember } = useStore();
+  const { state, access, update, select, reset, toast, isRemoteMember } = useStore();
   const logout = useLogoutMutation();
   const [confirmation, setConfirmation] = useState<'logout' | 'reset'>();
   const navigate = useNavigate();
   const p = state.preferences;
-  const save = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
-    update((s) => ({ ...s, preferences: { ...s.preferences, [key]: value } }));
+  const save = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
+    const next = update((s) => ({ ...s, preferences: { ...s.preferences, [key]: value } }));
+    if (key === 'sound' && value === true) playSound('tap', true);
+    if (isRemoteMember) {
+      void api
+        .savePreferences({
+          theme: next.preferences.theme,
+          sound: next.preferences.sound,
+          haptics: next.preferences.haptics,
+          reduced: next.preferences.reduced,
+          privateProfile: next.preferences.privateProfile,
+          notifications: next.preferences.notifications,
+        })
+        .catch(() => {});
+    }
+  };
   return (
     <div className="page narrow">
       <Header title="Settings" back="/profile" />
@@ -92,7 +107,12 @@ export function Settings() {
         <SettingsLink
           to="/profile/edit"
           title="Edit profile"
-          detail={state.profile.email || 'Guest account'}
+          detail={
+            state.profile.email ||
+            (access !== 'guest' && state.profile.handle
+              ? '@' + state.profile.handle
+              : 'Guest account')
+          }
           icon={<UserRound size={19} />}
         />
         <SettingsLink

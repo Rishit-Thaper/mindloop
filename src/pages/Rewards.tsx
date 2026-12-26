@@ -4,18 +4,36 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
-  Crown,
   Flame,
   Gift,
   LockKeyhole,
+  Palette,
   Shield,
   ShoppingBag,
-  Trophy,
+  Sparkles,
   Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Calendar } from '../components/Calendar';
+import { MascotPet } from '../components/MascotPet';
+import {
+  DEFAULT_CUSTOM_BANNER,
+  ProfileBanner,
+  type CustomBannerConfig,
+} from '../components/ProfileBanner';
 import { Bar, Coin, Empty, Header, Modal, SymbolIcon } from '../components/ui';
+import { categories, gameInfo } from '../games/catalog';
+import { ApiError, type ApiShopItem } from '../services/api';
+import {
+  useActivateStreakShieldMutation,
+  useDailyStatusQuery,
+  useEquipCosmeticMutation,
+  usePurchaseItemMutation,
+  useSetStreakGoalMutation,
+  useShopQuery,
+  useWalletQuery,
+} from '../services/queries';
+import { playSound } from '../services/sound';
 import {
   buy,
   currentStreak,
@@ -25,22 +43,73 @@ import {
   todayWins,
   useItem,
 } from '../state/economy';
-import { categories, gameInfo } from '../games/catalog';
-import { levelFor, shopItems, type ItemId } from '../state/mock';
-import { useWalletQuery } from '../services/queries';
+import { levelFor, levelProgress, shopItems, type ItemId } from '../state/mock';
 import { useStore } from '../state/store';
 import { dayKey, shiftDay, shortDate, uid } from '../utils/date';
+
+const STREAK_GOALS = [3, 7, 14, 30, 50, 100];
+const BANNER_PATTERNS: CustomBannerConfig['pattern'][] = [
+  'grid',
+  'dots',
+  'waves',
+  'diagonal',
+  'rings',
+];
+
 export function Streak() {
   const { state, update, toast, isRemoteMember, remoteSnapshot } = useStore();
-  const today = dayKey(),
-    current = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state),
-    longest = isRemoteMember ? current : longestStreak(state);
-  const eligible = shieldDay(state),
-    count = todayWins(state).length;
-  const done = state.streakDays.includes(today);
+  const today = dayKey();
+  const dailyStatus = useDailyStatusQuery(today, isRemoteMember);
+  const shop = useShopQuery(isRemoteMember);
+  const setStreakGoal = useSetStreakGoalMutation();
+  const activateShield = useActivateStreakShieldMutation();
+
+  const current = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state);
+  const longest = isRemoteMember ? current : longestStreak(state);
+  const goal = isRemoteMember
+    ? (remoteSnapshot?.progress?.streakGoal ?? remoteSnapshot?.profile?.streak_goal ?? 7)
+    : (state.onboarding?.streakGoal ?? 7);
+  const shields = isRemoteMember
+    ? (shop.data?.inventory?.shield ?? 0)
+    : (state.inventory.shield ?? 0);
+  const count = isRemoteMember
+    ? (remoteSnapshot?.progress?.todayWins ?? 0)
+    : todayWins(state).length;
+  const completedDays = isRemoteMember ? (dailyStatus.data?.completedDays ?? []) : state.streakDays;
+  const protectedDays = isRemoteMember
+    ? (dailyStatus.data?.protectedDays ?? [])
+    : state.protectedDays;
+  const eligible = isRemoteMember ? shiftDay(today, -1) : shieldDay(state);
+  const done = completedDays.includes(today) || count >= 3;
+  const goalPct = Math.min(100, (current / Math.max(1, goal)) * 100);
+
+  function chooseGoal(days: number) {
+    if (isRemoteMember) {
+      setStreakGoal.mutate(days, {
+        onSuccess: () => toast(`Streak goal set to ${days} days`),
+      });
+      return;
+    }
+    update((s) => ({
+      ...s,
+      onboarding: {
+        ...(s.onboarding ?? {
+          goal: '',
+          scrolling: '',
+          categories: [],
+          duration: 5,
+          apps: [],
+          monitor: false,
+        }),
+        streakGoal: days,
+      },
+    }));
+    toast(`Streak goal set to ${days} days`);
+  }
+
   return (
     <div className="page">
-      <Header title="Your streak" sub="Build a habit one day at a time." back="/feed" />
+      <Header title="Your streak" sub="Build a habit one day at a time." back="/home" />
       <section className="panel block streak-hero">
         <motion.span
           className="icon-tile gold"
@@ -51,12 +120,36 @@ export function Streak() {
         </motion.span>
         <div>
           <h2>{current}-day streak</h2>
-          <p>Longest streak · {longest} days</p>
+          <p>
+            Goal: {current} / {goal} days · Longest {longest} days
+          </p>
         </div>
         <Link to="/daily" className="button primary">
-          Daily workout
+          Daily speed run
         </Link>
       </section>
+
+      <section className="panel block">
+        <div className="section-head">
+          <h2>Streak goal</h2>
+          <strong>{Math.round(goalPct)}%</strong>
+        </div>
+        <Bar value={goalPct} label="Streak goal progress" />
+        <div className="chips">
+          {STREAK_GOALS.map((days) => (
+            <button
+              key={days}
+              className={goal === days ? 'active' : ''}
+              aria-pressed={goal === days}
+              disabled={setStreakGoal.isPending}
+              onClick={() => chooseGoal(days)}
+            >
+              {days} days
+            </button>
+          ))}
+        </div>
+      </section>
+
       <div className="page-grid">
         <section className="panel block">
           <div className="section-head">
@@ -71,18 +164,18 @@ export function Streak() {
                 </small>
                 <span
                   className={
-                    state.streakDays.includes(d)
+                    completedDays.includes(d)
                       ? 'lit'
-                      : state.protectedDays.includes(d)
+                      : protectedDays.includes(d)
                         ? 'protected'
                         : d === today
                           ? 'today'
                           : ''
                   }
                 >
-                  {state.streakDays.includes(d) ? (
+                  {completedDays.includes(d) ? (
                     <Check size={16} />
-                  ) : state.protectedDays.includes(d) ? (
+                  ) : protectedDays.includes(d) ? (
                     <Shield size={15} />
                   ) : (
                     <i />
@@ -95,7 +188,7 @@ export function Streak() {
           <p>
             {done
               ? 'Today is complete.'
-              : 'Finish the daily workout or complete three eligible challenges today.'}
+              : 'Finish the daily speed run or win three challenges today.'}
           </p>
         </section>
         <section className="panel block">
@@ -105,17 +198,20 @@ export function Streak() {
               <Shield size={22} />
             </span>
           </div>
-          <p>
-            {state.inventory.shield ?? 0} available.{' '}
-            {eligible
-              ? 'Protect ' + shortDate(eligible) + ' to keep your streak.'
-              : 'A shield can protect yesterday when you had an active streak.'}
-          </p>
+          <p>{shields} available. Protect yesterday if you missed a streak day.</p>
           <div className="wrap-actions">
             <button
               className="button primary"
-              disabled={!eligible || !state.inventory.shield}
+              disabled={!eligible || !shields || activateShield.isPending}
               onClick={() => {
+                if (isRemoteMember) {
+                  activateShield.mutate(eligible ?? undefined, {
+                    onSuccess: () => toast('Streak shield activated'),
+                    onError: (err) =>
+                      toast(err instanceof ApiError ? err.message : 'Could not activate shield.'),
+                  });
+                  return;
+                }
                 update((s) => useItem(s, 'shield'));
                 toast('Streak shield activated');
               }}
@@ -142,32 +238,41 @@ export function Streak() {
       </section>
       <section className="panel block">
         <h2>Streak calendar</h2>
-        <Calendar completed={state.streakDays} protectedDays={state.protectedDays} />
+        <Calendar completed={completedDays} protectedDays={protectedDays} />
       </section>
     </div>
   );
 }
+
 const milestones = [
   {
     level: 1,
     title: 'Beginner',
-    description: 'Start playing eight core challenges.',
+    description: 'Start playing all 12 core challenges.',
     tone: 'mint',
     icon: 'zap',
     link: '/play',
   },
   {
-    level: 3,
-    title: 'Intermediate',
-    description: 'Unlock Word Link and expand your game feed.',
+    level: 2,
+    title: 'Brain Duel',
+    description: 'Unlock live head-to-head duels and Feed comments.',
     tone: 'blue',
     icon: 'puzzle',
-    link: '/game/word',
+    link: '/multiplayer',
+  },
+  {
+    level: 3,
+    title: 'Stake Challenges',
+    description: 'Unlock Word Link and MindCoin stakes (up to 25 coins).',
+    tone: 'blue',
+    icon: 'puzzle',
+    link: '/multiplayer?tab=stake',
   },
   {
     level: 5,
-    title: 'Boss challenge',
-    description: 'Combine pattern recognition, visual memory and logic.',
+    title: 'Boss & Publishing',
+    description: 'Unlock Boss Challenge, Feed posts, and 100-coin stakes.',
     tone: 'violet',
     icon: 'crown',
     link: '/boss',
@@ -183,7 +288,7 @@ const milestones = [
   {
     level: 12,
     title: 'Special challenge',
-    description: 'Test your best day against the daily leaderboard.',
+    description: 'Unlock uncapped MindCoin stakes and special events.',
     tone: 'gold',
     icon: 'trophy',
     link: '/daily',
@@ -197,11 +302,14 @@ const milestones = [
     link: '/leaderboard',
   },
 ];
+
 export function Progress() {
   const { state, isRemoteMember, remoteSnapshot } = useStore();
   const wallet = useWalletQuery(isRemoteMember);
-  const level = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp),
-    step = state.xp % 240;
+  const progress = levelProgress(state.xp);
+  const level = isRemoteMember
+    ? (remoteSnapshot?.progress?.level ?? progress.level)
+    : progress.level;
   const [detail, setDetail] = useState<(typeof milestones)[number]>();
   const rewards = isRemoteMember
     ? (wallet.data ?? [])
@@ -231,9 +339,10 @@ export function Progress() {
         <div>
           <h2>Level {level}</h2>
           <p>
-            {state.xp.toLocaleString()} total XP · {240 - step} XP until level {level + 1}
+            {state.xp.toLocaleString()} total XP · {progress.remaining.toLocaleString()} XP until
+            level {level + 1}
           </p>
-          <Bar value={(step / 240) * 100} label="XP to next level" />
+          <Bar value={progress.percent} label="XP to next level" />
         </div>
       </section>
       <div className="page-grid">
@@ -310,21 +419,326 @@ export function Progress() {
     </div>
   );
 }
+
+function RemoteShop() {
+  const { state, toast } = useStore();
+  const shop = useShopQuery(true);
+  const purchase = usePurchaseItemMutation();
+  const equip = useEquipCosmeticMutation();
+  const [tab, setTab] = useState<'Perks' | 'Banners' | 'Pets'>('Perks');
+  const [confirmItem, setConfirmItem] = useState<ApiShopItem | null>(null);
+  const [customDraft, setCustomDraft] = useState<CustomBannerConfig>(DEFAULT_CUSTOM_BANNER);
+  const [error, setError] = useState('');
+
+  const data = shop.data;
+  const coins = data?.coins ?? state.coins;
+  const inv = data?.inventory ?? {};
+  const cosmetics = data?.cosmetics ?? {
+    activeBanner: 'default',
+    customBanner: DEFAULT_CUSTOM_BANNER,
+    activePet: 'pet_loop',
+  };
+  const owns = (item: ApiShopItem) =>
+    item.price === 0 || (!item.consumable && Boolean(inv[item.id]));
+  const itemsByKind = (kind: ApiShopItem['kind']) =>
+    (data?.catalog ?? []).filter((item) => item.kind === kind);
+
+  function buyItem(item: ApiShopItem) {
+    setError('');
+    purchase.mutate(
+      { itemId: item.id, requestId: crypto.randomUUID() },
+      {
+        onSuccess: () => {
+          playSound('purchase', state.preferences.sound);
+          toast(`${item.name} unlocked!`);
+          setConfirmItem(null);
+        },
+        onError: (err) => setError(err instanceof ApiError ? err.message : 'Purchase failed.'),
+      },
+    );
+  }
+
+  function equipBanner(id: string) {
+    equip.mutate(
+      { banner: id },
+      {
+        onSuccess: () => {
+          playSound('tap', state.preferences.sound);
+          toast('Profile banner updated!');
+        },
+        onError: (err) => toast(err instanceof ApiError ? err.message : 'Could not equip banner.'),
+      },
+    );
+  }
+
+  function saveCustomBanner() {
+    equip.mutate(
+      { banner: 'banner_custom', customBanner: customDraft },
+      {
+        onSuccess: () => {
+          playSound('purchase', state.preferences.sound);
+          toast('Custom banner saved to your profile!');
+        },
+        onError: (err) => toast(err instanceof ApiError ? err.message : 'Could not save banner.'),
+      },
+    );
+  }
+
+  function equipPet(id: string) {
+    equip.mutate(
+      { pet: id },
+      {
+        onSuccess: () => {
+          playSound('match', state.preferences.sound);
+          toast('Mascot pet moved to your profile!');
+        },
+        onError: (err) => toast(err instanceof ApiError ? err.message : 'Could not equip pet.'),
+      },
+    );
+  }
+
+  const ownsCustom = Boolean(inv.banner_custom);
+
+  return (
+    <div className="page">
+      <Header
+        title="Mind Shop"
+        sub="Spend MindCoins on perks, custom banners, and mascot pets."
+        back="/profile"
+        actions={
+          <span className="top-chip balance-chip">
+            <Coin size={21} /> <strong>{coins.toLocaleString()}</strong>
+          </span>
+        }
+      />
+
+      <div className="shop-hero">
+        <span className="icon-tile gold">
+          <ShoppingBag size={26} />
+        </span>
+        <div>
+          <h2>Make it yours</h2>
+          <p>Equip unique profile banners, design your own, and collect celebrating pets.</p>
+        </div>
+      </div>
+
+      <div className="seg-tabs shop-tabs">
+        {(['Perks', 'Banners', 'Pets'] as const).map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'Perks' && (
+        <div className="shop-grid">
+          {itemsByKind('perk').map((item) => (
+            <section className="panel block shop-item" key={item.id}>
+              <span className={'icon-tile ' + item.tone}>
+                <SymbolIcon name={item.icon} size={29} />
+              </span>
+              <h3>{item.name}</h3>
+              <p>
+                {item.description}
+                {inv[item.id] ? ` · ${inv[item.id]} owned` : ''}
+              </p>
+              <button
+                className="button primary"
+                onClick={() => {
+                  setError('');
+                  setConfirmItem(item);
+                }}
+              >
+                <Coin /> {item.price}
+              </button>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {tab === 'Banners' && (
+        <>
+          <div className="shop-grid">
+            <section className="panel block shop-item">
+              <div className="banner-builder-preview">
+                <ProfileBanner banner="default" />
+              </div>
+              <h3>Classic</h3>
+              <p>Default monochrome MindLoop banner.</p>
+              <button
+                className={'button ' + (cosmetics.activeBanner === 'default' ? 'soft' : 'primary')}
+                disabled={cosmetics.activeBanner === 'default' || equip.isPending}
+                onClick={() => equipBanner('default')}
+              >
+                {cosmetics.activeBanner === 'default' ? 'Equipped' : 'Equip'}
+              </button>
+            </section>
+            {itemsByKind('banner').map((item) => {
+              const owned = owns(item);
+              const active = cosmetics.activeBanner === item.id;
+              return (
+                <section className="panel block shop-item" key={item.id}>
+                  <div className="banner-builder-preview">
+                    <ProfileBanner
+                      banner={item.id}
+                      customBanner={item.id === 'banner_custom' ? customDraft : undefined}
+                    />
+                  </div>
+                  <h3>{item.name}</h3>
+                  <p>{item.description}</p>
+                  {owned ? (
+                    <button
+                      className={'button ' + (active ? 'soft' : 'primary')}
+                      disabled={active || equip.isPending}
+                      onClick={() => equipBanner(item.id)}
+                    >
+                      {active ? 'Equipped' : 'Equip'}
+                    </button>
+                  ) : (
+                    <button
+                      className="button primary"
+                      onClick={() => {
+                        setError('');
+                        setConfirmItem(item);
+                      }}
+                    >
+                      <Coin /> {item.price}
+                    </button>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+
+          {ownsCustom && (
+            <section className="panel block banner-builder">
+              <div className="section-head">
+                <h2>
+                  <Palette size={19} /> Custom Banner Builder
+                </h2>
+                <Sparkles size={18} />
+              </div>
+              <div className="banner-builder-preview">
+                <ProfileBanner banner="banner_custom" customBanner={customDraft} />
+              </div>
+              <div className="banner-color-row">
+                <label>
+                  Base color
+                  <input
+                    type="color"
+                    value={customDraft.primary}
+                    onChange={(e) => setCustomDraft((d) => ({ ...d, primary: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  Pattern color
+                  <input
+                    type="color"
+                    value={customDraft.accent}
+                    onChange={(e) => setCustomDraft((d) => ({ ...d, accent: e.target.value }))}
+                  />
+                </label>
+              </div>
+              <div className="chips">
+                {BANNER_PATTERNS.map((pattern) => (
+                  <button
+                    key={pattern}
+                    className={customDraft.pattern === pattern ? 'active' : ''}
+                    onClick={() => setCustomDraft((d) => ({ ...d, pattern }))}
+                  >
+                    {pattern[0].toUpperCase() + pattern.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="button primary"
+                disabled={equip.isPending}
+                onClick={saveCustomBanner}
+              >
+                {equip.isPending ? 'Saving…' : 'Save & equip custom banner'}
+              </button>
+            </section>
+          )}
+        </>
+      )}
+
+      {tab === 'Pets' && (
+        <div className="shop-grid">
+          {itemsByKind('pet').map((item) => {
+            const owned = owns(item);
+            const active = cosmetics.activePet === item.id;
+            return (
+              <section className="panel block shop-item" key={item.id}>
+                <MascotPet pet={item.id} size={72} celebrating={active} />
+                <h3>{item.name}</h3>
+                <p>{item.description}</p>
+                {owned ? (
+                  <button
+                    className={'button ' + (active ? 'soft' : 'primary')}
+                    disabled={active || equip.isPending}
+                    onClick={() => equipPet(item.id)}
+                  >
+                    {active ? 'Equipped' : 'Equip'}
+                  </button>
+                ) : (
+                  <button
+                    className="button primary"
+                    onClick={() => {
+                      setError('');
+                      setConfirmItem(item);
+                    }}
+                  >
+                    <Coin /> {item.price}
+                  </button>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {confirmItem && (
+        <Modal title={`Buy ${confirmItem.name}?`} onClose={() => setConfirmItem(null)}>
+          <p>{confirmItem.description}</p>
+          <p className="inline">
+            <Coin /> <strong>{confirmItem.price} MindCoins</strong>{' '}
+            <span className="muted">· {coins} available</span>
+          </p>
+          {error && (
+            <p role="alert" className="error-text">
+              {error}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button className="button soft" onClick={() => setConfirmItem(null)}>
+              Cancel
+            </button>
+            <button
+              className="button primary"
+              disabled={purchase.isPending}
+              onClick={() => buyItem(confirmItem)}
+            >
+              {purchase.isPending ? 'Buying…' : 'Confirm purchase'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 export function Shop() {
-  const { state, update, toast, isRemoteMember } = useStore();
+  const { isRemoteMember } = useStore();
+  if (isRemoteMember) return <RemoteShop />;
+  return <LocalShop />;
+}
+
+function LocalShop() {
+  const { state, update, toast } = useStore();
   const [tab, setTab] = useState('Shop');
   const [item, setItem] = useState<(typeof shopItems)[number]>();
   const [failure, setFailure] = useState('');
   const navigate = useNavigate();
-  const wallet = useWalletQuery(isRemoteMember && tab === 'History');
-  const transactions = isRemoteMember
-    ? (wallet.data ?? []).map((entry) => ({
-        id: `${entry.reason}:${entry.reference}`,
-        label: entry.reason.replaceAll('_', ' '),
-        amount: entry.coin_delta,
-        date: entry.created_at,
-      }))
-    : state.transactions;
   const owned = (id: ItemId) =>
     !['hint', 'shield'].includes(id) &&
     (Boolean(state.inventory[id]) ||
@@ -355,17 +769,8 @@ export function Shop() {
           </span>
         }
       />
-      <div className="shop-hero">
-        <span className="icon-tile gold">
-          <ShoppingBag size={26} />
-        </span>
-        <div>
-          <h2>Make it yours</h2>
-          <p>Pick up an extra hint, protect a streak, or change the look of your profile.</p>
-        </div>
-      </div>
       <div className="seg-tabs shop-tabs">
-        {['Shop', 'Inventory', 'History'].map((t) => (
+        {['Shop', 'Inventory'].map((t) => (
           <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
             {t}
           </button>
@@ -421,13 +826,7 @@ export function Shop() {
                     disabled={state.activeRewards.includes(i.id)}
                     onClick={() => activate(i.id)}
                   >
-                    {state.activeRewards.includes(i.id)
-                      ? 'Activated'
-                      : i.id === 'hint'
-                        ? 'Use in Play'
-                        : i.id === 'shield'
-                          ? 'Open streak'
-                          : 'Activate'}
+                    {state.activeRewards.includes(i.id) ? 'Activated' : 'Activate'}
                   </button>
                 </section>
               ))}
@@ -440,30 +839,6 @@ export function Shop() {
                 Browse shop
               </button>
             }
-          />
-        ))}
-      {tab === 'History' &&
-        (transactions.length ? (
-          <section className="panel block">
-            <h2>Transactions</h2>
-            {transactions.map((t) => (
-              <div className="data-row" key={t.id}>
-                <Coin size={22} />
-                <span>
-                  <strong>{t.label}</strong>
-                  <small>{shortDate(t.date)}</small>
-                </span>
-                <b className={t.amount > 0 ? 'green' : ''}>
-                  {t.amount > 0 ? '+' : ''}
-                  {t.amount}
-                </b>
-              </div>
-            ))}
-          </section>
-        ) : (
-          <Empty
-            title="No transactions yet"
-            text="Complete a challenge to earn your first MindCoins."
           />
         ))}
       {item && (
@@ -495,6 +870,7 @@ export function Shop() {
                   );
                   return;
                 }
+                playSound('purchase', state.preferences.sound);
                 setItem(undefined);
                 toast(item.name + ' added to inventory');
               }}

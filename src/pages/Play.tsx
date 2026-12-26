@@ -12,7 +12,7 @@ import {
   type Challenge,
   type Difficulty,
 } from '../games/engine';
-import { games, type GameId } from '../games/catalog';
+import { gameInfo, games, type GameId } from '../games/catalog';
 import { orderedGames } from '../state/mock';
 import { levelFor } from '../state/mock';
 import { useStore } from '../state/store';
@@ -32,10 +32,7 @@ function round(
   playerLevel = levelFor(state.xp),
 ) {
   const catalog = orderedGames(state);
-  const list = requested
-    ? [...catalog.filter((g) => g.id === requested), ...catalog.filter((g) => g.id !== requested)]
-    : catalog;
-  const game = list[index % list.length].id;
+  const game = requested ?? catalog[index % catalog.length].id;
   const guest = accessFor(state.profile.id) === 'guest';
   const wins = guest ? [] : state.wins;
   const effectiveLevel = guest ? 1 : playerLevel;
@@ -194,8 +191,8 @@ function GameFeed({
   return (
     <div className="play-layout">
       <div className="play-header">
-        <h1>Play</h1>
-        <span>Swipe to change games</span>
+        <h1>{initialGame ? gameInfo(initialGame).name : 'Play'}</h1>
+        <span>{initialGame ? 'Swipe for another round' : 'Swipe to change games'}</span>
       </div>
       <div className="play-stage">
         <div

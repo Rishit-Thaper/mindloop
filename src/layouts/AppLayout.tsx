@@ -4,6 +4,7 @@ import { AppLink as Link } from '../navigation/AppNavigation';
 import { GuestGate } from '../navigation/AccessGate';
 import { Bell, Gamepad2, House, Layers, Settings, Trophy, UserRound } from 'lucide-react';
 import { Avatar, Brand, LevelDialog } from '../components/ui';
+import { StreakCelebrationOverlay } from '../components/StreakCelebrationOverlay';
 import { useStore } from '../state/store';
 
 const mainNav = [
@@ -129,6 +130,7 @@ export function Layout() {
         ))}
       </nav>
       <LevelDialog />
+      <StreakCelebrationOverlay />
     </div>
   );
 }

@@ -41,8 +41,8 @@ export function Auth() {
     setChecking(true);
     try {
       await api.health();
-      // Same-origin proxy keeps the backend URL hidden and sets first-party session cookies.
-      window.location.assign(GOOGLE_AUTH_URL);
+      // Opens same-origin proxy on web, or system browser (Custom Tabs / SFSafariViewController) on native.
+      await native.openAuthUrl(GOOGLE_AUTH_URL);
     } catch {
       // Backend API isn't running yet — fall back to local simulation so prototyping still works.
       setChecking(false);
@@ -114,6 +114,10 @@ const questions = [
   { title: 'What do you like to play?', help: 'Choose as many categories as you like.' },
   { title: 'How long should your daily practice be?', help: 'You can change your target later.' },
   {
+    title: 'Pick your streak goal',
+    help: 'Your mascot celebrates every streak day and fills this goal.',
+  },
+  {
     title: 'Which apps distract you?',
     help: 'Choose any apps you’d like to be more intentional about.',
   },
@@ -122,6 +126,7 @@ const questions = [
     help: 'App monitoring needs optional native permission in a future mobile app. MindLoop on the web only simulates the permission and the interruption.',
   },
 ];
+const streakGoalOptions = [3, 7, 14, 30, 50, 100];
 const recommended: Record<string, Category[]> = {
   'Improve memory': ['Memory'],
   'Practise logical reasoning': ['Logic', 'Mathematics'],
@@ -132,7 +137,7 @@ const recommended: Record<string, Category[]> = {
 };
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const { state, update, toast } = useStore();
+  const { state, update, toast, isRemoteMember, syncRemoteSnapshot } = useStore();
   const [step, setStep] = useState(0);
   const [choice, setChoice] = useState<Onboarding>(
     () =>
@@ -141,13 +146,22 @@ export function OnboardingPage() {
         scrolling: '',
         categories: [],
         duration: 0,
+        streakGoal: 7,
         apps: [],
         monitor: false,
       },
   );
   const [pending, setPending] = useState(false);
   const [issue, setIssue] = useState('');
-  const valid = [!!choice.goal, !!choice.scrolling, true, !!choice.duration, true, true][step];
+  const valid = [
+    !!choice.goal,
+    !!choice.scrolling,
+    true,
+    !!choice.duration,
+    !!choice.streakGoal,
+    true,
+    true,
+  ][step];
   const options =
     step === 0
       ? goals
@@ -158,14 +172,17 @@ export function OnboardingPage() {
           : step === 3
             ? ['3 minutes', '5 minutes', '10 minutes', '15 minutes']
             : step === 4
-              ? apps
-              : ['Enable simulated permission', 'Maybe later'];
+              ? streakGoalOptions.map((days) => `${days} days`)
+              : step === 5
+                ? apps
+                : ['Enable simulated permission', 'Maybe later'];
   function isSelected(option: string) {
     return [
       choice.goal === option,
       choice.scrolling === option,
       choice.categories.includes(option as Category),
       choice.duration === parseInt(option),
+      (choice.streakGoal ?? 7) === parseInt(option),
       choice.apps.includes(option),
       (choice.monitor && option.startsWith('Enable')) ||
         (!choice.monitor && option === 'Maybe later'),
@@ -182,15 +199,16 @@ export function OnboardingPage() {
           : [...c.categories, option as Category],
       }));
     if (step === 3) setChoice((c) => ({ ...c, duration: parseInt(option) }));
-    if (step === 4)
+    if (step === 4) setChoice((c) => ({ ...c, streakGoal: parseInt(option) }));
+    if (step === 5)
       setChoice((c) => ({
         ...c,
         apps: c.apps.includes(option) ? c.apps.filter((x) => x !== option) : [...c.apps, option],
       }));
-    if (step === 5) setChoice((c) => ({ ...c, monitor: option.startsWith('Enable') }));
+    if (step === 6) setChoice((c) => ({ ...c, monitor: option.startsWith('Enable') }));
   }
   async function next() {
-    if (step < 5) {
+    if (step < 6) {
       setStep((s) => s + 1);
       return;
     }
@@ -198,16 +216,16 @@ export function OnboardingPage() {
     setIssue('');
     try {
       const permission = choice.monitor && (await native.requestMonitoringPermission());
+      const finalOnboarding: Onboarding = {
+        ...choice,
+        streakGoal: choice.streakGoal ?? 7,
+        monitor: permission,
+        categories: choice.categories.length ? choice.categories : (recommended[choice.goal] ?? []),
+      };
       update((s) => ({
         ...s,
         favoriteCategories: undefined,
-        onboarding: {
-          ...choice,
-          monitor: permission,
-          categories: choice.categories.length
-            ? choice.categories
-            : (recommended[choice.goal] ?? []),
-        },
+        onboarding: finalOnboarding,
         preferences: {
           ...s.preferences,
           monitor: permission,
@@ -222,6 +240,15 @@ export function OnboardingPage() {
             }[choice.scrolling] ?? 45,
         },
       }));
+      if (isRemoteMember) {
+        try {
+          const snap = await api.setStreakGoal(finalOnboarding.streakGoal ?? 7);
+          syncRemoteSnapshot(snap);
+          await api.savePreferences({ onboarding: finalOnboarding });
+        } catch {
+          // Local onboarding still completes cleanly even if sync retries later.
+        }
+      }
       toast('Your first game feed is ready');
       navigate('/play', { replace: true });
     } catch {
@@ -242,9 +269,9 @@ export function OnboardingPage() {
           >
             <ArrowLeft size={19} />
           </button>
-          <span>Step {step + 1} of 6</span>
+          <span>Step {step + 1} of 7</span>
         </div>
-        <Bar value={((step + 1) / 6) * 100} label="Onboarding progress" />
+        <Bar value={((step + 1) / 7) * 100} label="Onboarding progress" />
         <motion.div key={step} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }}>
           <h1>{questions[step].title}</h1>
           <p>{questions[step].help}</p>
@@ -268,7 +295,7 @@ export function OnboardingPage() {
           </p>
         )}
         <button className="button primary" disabled={!valid || pending} onClick={() => void next()}>
-          {pending ? 'Saving…' : step === 5 ? 'Start playing' : 'Continue'} <ArrowRight size={17} />
+          {pending ? 'Saving…' : step === 6 ? 'Start playing' : 'Continue'} <ArrowRight size={17} />
         </button>
       </div>
     </main>

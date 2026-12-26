@@ -1,25 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppLink as Link, useAppNavigate as useNavigate } from '../navigation/AppNavigation';
-import { CalendarDays, Check, Clock3, Flame, Send, Target, Trophy } from 'lucide-react';
+import { CalendarDays, Clock3, Flame, Send, Target, Timer, Trophy } from 'lucide-react';
 import { Calendar } from '../components/Calendar';
 import { GameRound } from '../components/GameRound';
 import { DailyBanner } from '../components/DailyBanner';
 import { Avatar, Bar, Header, Modal, shareText } from '../components/ui';
-import { dailyChallenges, difficultyName, generate } from '../games/engine';
-import { gameInfo, type GameId } from '../games/catalog';
+import { dailyCategories, dailyChallenges, generate, type Result } from '../games/engine';
+import { type GameId } from '../games/catalog';
+import {
+  useCompleteBossMutation,
+  useCompleteDailyRunMutation,
+  useDailyStatusQuery,
+} from '../services/queries';
+import { avatarSrcForSlug } from '../state/avatars';
 import { currentStreak, finishBoss } from '../state/economy';
 import { levelFor, people } from '../state/mock';
 import { useStore } from '../state/store';
 import { dayKey, longDate, uid } from '../utils/date';
 import { useDailyClock } from '../hooks/useDailyClock';
+
+function formatStopwatch(ms: number) {
+  const safe = Math.max(0, ms);
+  const mins = Math.floor(safe / 60000);
+  const secs = Math.floor((safe % 60000) / 1000);
+  const tenths = Math.floor((safe % 1000) / 100);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
 export function Daily() {
-  const { state } = useStore();
+  const { state, isRemoteMember } = useStore();
   const { date, until } = useDailyClock();
   const [selected, setSelected] = useState<string>();
   const set = dailyChallenges(date);
-  const completed = set.filter((c) =>
-    state.wins.some((w) => w.id === c.id && w.mode === 'daily'),
-  ).length;
+  const pickedCategories = dailyCategories(date);
+  const dailyStatus = useDailyStatusQuery(date, isRemoteMember);
+  const remoteDone = Boolean(dailyStatus.data?.todayRecord);
+  const completed = isRemoteMember
+    ? remoteDone
+      ? set.length
+      : 0
+    : set.filter((c) => state.wins.some((w) => w.id === c.id && w.mode === 'daily')).length;
+  const completedDays = isRemoteMember
+    ? (dailyStatus.data?.completedDays ?? [])
+    : Object.keys(state.daily);
+  const protectedDays = isRemoteMember
+    ? (dailyStatus.data?.protectedDays ?? [])
+    : state.protectedDays;
+
   return (
     <div className="page daily-page">
       <Header
@@ -33,63 +60,78 @@ export function Daily() {
         }
       />
       <DailyBanner
-        heading={completed === set.length ? 'Workout complete' : 'Daily workout'}
-        detail={set.length + ' games · About 3 min · +60 bonus XP · +25 MindCoins'}
+        heading={completed === set.length ? 'Speed run complete' : 'Daily speed run'}
+        detail={
+          set.length +
+          ' games · ' +
+          pickedCategories.length +
+          ' random categories · +60 bonus XP · +25 MindCoins'
+        }
         to={completed === set.length ? '/daily/results' : '/daily/play'}
         action={
-          completed === set.length ? 'See results' : completed ? 'Resume workout' : 'Start workout'
+          completed === set.length ? 'See results' : completed ? 'Resume run' : 'Start speed run'
         }
       />
       <div className="page-grid">
         <section className="panel block">
           <div className="section-head">
-            <h2>Today’s lineup</h2>
+            <h2>Today’s 4 categories</h2>
             <strong>
               {completed} / {set.length}
             </strong>
           </div>
           <Bar value={(completed / set.length) * 100} label="Daily challenge progress" />
-          {set.map((c, i) => {
-            const info = gameInfo(c.game);
-            return (
-              <div className="data-row" key={c.id}>
-                <span className={'icon-tile ' + info.tone}>{info.glyph}</span>
-                <span>
-                  <strong>
-                    {i + 1}. {info.name}
-                  </strong>
-                  <small>
-                    {info.category} · {difficultyName(c.difficulty)}
-                  </small>
-                </span>
-                {state.wins.some((w) => w.id === c.id && w.mode === 'daily') && (
-                  <Check className="green" size={19} />
-                )}
-              </div>
-            );
-          })}
+          <div className="daily-category-chips">
+            {pickedCategories.map((category) => (
+              <span className="pill" key={category}>
+                {category}
+              </span>
+            ))}
+          </div>
+          <p className="muted">
+            Finish all {set.length} Medium &amp; Hard challenges across these 4 categories in the
+            fastest time possible.
+          </p>
         </section>
         <section className="panel block">
           <div className="section-head">
             <h2>Daily leaderboard</h2>
-            <Link to="/leaderboard?event=workout" className="text-action">
+            <Link to="/leaderboard" className="text-action">
               View ranks
             </Link>
           </div>
-          {[...people]
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 3)
-            .map((p, i) => (
-              <Link className="data-row" key={p.id} to={'/user/' + p.id}>
-                <span className="rank">{i + 1}</span>
-                <Avatar src={p.avatar} name={p.name} size={35} />
-                <span>
-                  <strong>{p.name}</strong>
-                  <small>Level {p.level}</small>
-                </span>
-                <b>{580 - i * 27}</b>
-              </Link>
-            ))}
+          {isRemoteMember ? (
+            dailyStatus.data?.leaderboard?.length ? (
+              dailyStatus.data.leaderboard.slice(0, 5).map((p, i) => (
+                <Link className="data-row" key={p.id} to={'/user/' + p.username}>
+                  <span className="rank">{i + 1}</span>
+                  <Avatar src={avatarSrcForSlug(p.avatar)} name={p.display_name} size={35} />
+                  <span>
+                    <strong>{p.display_name}</strong>
+                    <small>Level {p.level}</small>
+                  </span>
+                  <b>{formatStopwatch(p.elapsedMs)}</b>
+                </Link>
+              ))
+            ) : (
+              <p className="muted">Finish today’s speed run to set the fastest time!</p>
+            )
+          ) : (
+            [...people]
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 3)
+              .map((p, i) => (
+                <Link className="data-row" key={p.id} to={'/user/' + p.id}>
+                  <span className="rank">{i + 1}</span>
+                  <Avatar src={p.avatar} name={p.name} size={35} />
+                  <span>
+                    <strong>{p.name}</strong>
+                    <small>Level {p.level}</small>
+                  </span>
+                  <b>{580 - i * 27}</b>
+                </Link>
+              ))
+          )}
         </section>
       </div>
       <section className="panel block">
@@ -97,15 +139,15 @@ export function Daily() {
           <h2>Workout calendar</h2>
           <CalendarDays size={20} />
         </div>
-        <Calendar completed={Object.keys(state.daily)} onSelect={setSelected} />
+        <Calendar completed={completedDays} protectedDays={protectedDays} onSelect={setSelected} />
       </section>
       {selected && (
         <Modal title={longDate(selected)} onClose={() => setSelected(undefined)}>
           <p>
-            {state.daily[selected]
-              ? 'Completed · ' + state.daily[selected].score + ' points'
+            {completedDays.includes(selected)
+              ? 'Speed run completed!'
               : selected === date
-                ? 'Today’s workout is still open.'
+                ? 'Today’s speed run is still open.'
                 : 'Workout missed'}
           </p>
           <div className="modal-actions">
@@ -118,28 +160,45 @@ export function Daily() {
     </div>
   );
 }
+
 export function DailyPlay() {
-  const { state } = useStore();
+  const { state, isRemoteMember, toast } = useStore();
   const { date } = useDailyClock();
   const navigate = useNavigate();
   const set = dailyChallenges(date);
+  const completeDaily = useCompleteDailyRunMutation();
+  const dailyStatus = useDailyStatusQuery(date, isRemoteMember);
   const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      set.findIndex((c) => !state.wins.some((w) => w.id === c.id && w.mode === 'daily')),
-    ),
+    isRemoteMember
+      ? 0
+      : Math.max(
+          0,
+          set.findIndex((c) => !state.wins.some((w) => w.id === c.id && w.mode === 'daily')),
+        ),
   );
   const [replay, setReplay] = useState(false);
   const [roundId, setRoundId] = useState(0);
   const [roundDone, setRoundDone] = useState(false);
-  const finished = Boolean(state.daily[date]);
+  const runStartedAt = useRef(Date.now());
+  const runResultsRef = useRef<Result[]>([]);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const finished = isRemoteMember
+    ? Boolean(dailyStatus.data?.todayRecord)
+    : Boolean(state.daily[date]);
+
+  useEffect(() => {
+    if (finished && !replay) return;
+    const timer = setInterval(() => setElapsedMs(Date.now() - runStartedAt.current), 100);
+    return () => clearInterval(timer);
+  }, [finished, replay]);
+
   if (finished && !replay && index < set.length - 1)
     return (
       <div className="page narrow">
         <Header title="Daily Challenge" back="/daily" />
         <div className="panel block celebration">
           <Trophy size={42} />
-          <h2>Workout already complete</h2>
+          <h2>Speed run already complete</h2>
           <Link className="button primary" to="/daily/results">
             View results
           </Link>
@@ -148,35 +207,65 @@ export function DailyPlay() {
             onClick={() => {
               setReplay(true);
               setIndex(0);
+              runResultsRef.current = [];
+              runStartedAt.current = Date.now();
               setRoundId((id) => id + 1);
             }}
           >
-            Replay workout
+            Replay run
           </button>
         </div>
       </div>
     );
+
+  async function finishRun() {
+    if (isRemoteMember && !finished) {
+      const results = runResultsRef.current;
+      const totalScore = results.reduce((sum, r) => sum + r.score, 0);
+      const totalTries = Math.max(
+        results.length,
+        results.reduce((sum, r) => sum + r.tries, 0),
+      );
+      const accuracy = results.length ? Math.round((results.length * 100) / totalTries) : 100;
+      const totalElapsed = Math.max(1000, Date.now() - runStartedAt.current);
+      try {
+        await completeDaily.mutateAsync({
+          day: date,
+          score: totalScore,
+          accuracy,
+          elapsedMs: totalElapsed,
+          rounds: set.length,
+        });
+        toast('Daily speed run saved · +60 XP · +25 MindCoins');
+      } catch {
+        // Navigate to results cleanly even if retry is needed.
+      }
+    }
+    navigate('/daily/results');
+  }
+
   return (
     <div className="play-layout fixed-round">
       <Header
-        title="Daily workout"
+        title="Daily speed run"
         sub={'Challenge ' + (index + 1) + ' of ' + set.length}
         back="/daily"
-      />
-      <Bar
-        label="Workout progress"
-        value={
-          (set.filter((c) => state.wins.some((w) => w.id === c.id && w.mode === 'daily')).length /
-            set.length) *
-          100
+        actions={
+          <span className="pill" aria-label="Elapsed time">
+            <Timer size={15} /> {formatStopwatch(elapsedMs)}
+          </span>
         }
       />
+      <Bar label="Workout progress" value={((index + (roundDone ? 1 : 0)) / set.length) * 100} />
       <GameRound
         key={set[index].id + ':' + roundId}
         challenge={set[index]}
         mode="daily"
         label={index + 1 + ' / ' + set.length}
-        onComplete={() => setRoundDone(true)}
+        onComplete={(result) => {
+          runResultsRef.current.push(result);
+          setRoundDone(true);
+        }}
         next={undefined}
         replay={undefined}
       />
@@ -184,45 +273,65 @@ export function DailyPlay() {
         <div className="route-game-next">
           <button
             className="button primary"
+            disabled={completeDaily.isPending}
             onClick={() => {
-              if (index >= set.length - 1) navigate('/daily/results');
+              if (index >= set.length - 1) void finishRun();
               else {
                 setRoundDone(false);
                 setIndex((i) => i + 1);
               }
             }}
           >
-            {index >= set.length - 1 ? 'View results' : 'Next challenge'}
+            {index >= set.length - 1
+              ? completeDaily.isPending
+                ? 'Saving run…'
+                : 'View results'
+              : 'Next challenge'}
           </button>
         </div>
       )}
     </div>
   );
 }
+
 export function DailyResults() {
-  const { state, toast } = useStore();
-  const date = dayKey(),
-    record = state.daily[date];
+  const { state, toast, isRemoteMember, remoteSnapshot } = useStore();
+  const date = dayKey();
+  const dailyStatus = useDailyStatusQuery(date, isRemoteMember);
+  const remoteRec = dailyStatus.data?.todayRecord;
+  const record = isRemoteMember
+    ? remoteRec
+      ? {
+          score: remoteRec.score,
+          accuracy: remoteRec.accuracy,
+          elapsed: remoteRec.elapsed_ms,
+          xp: 60,
+          coins: 25,
+          streak: remoteSnapshot?.progress?.streak ?? 0,
+        }
+      : undefined
+    : state.daily[date];
+
   if (!record)
     return (
       <div className="page narrow">
         <Header title="Daily results" back="/daily" />
         <div className="panel block">
-          <p>Complete today’s workout to see your results.</p>
+          <p>Complete today’s speed run to see your results.</p>
           <Link className="button primary" to="/daily/play">
-            Play workout
+            Play speed run
           </Link>
         </div>
       </div>
     );
   return (
     <div className="page narrow">
-      <Header title="Workout results" back="/daily" />
+      <Header title="Speed run results" back="/daily" />
       <section className="panel block celebration results-page">
         <span className="result-icon">
           <Trophy size={38} />
         </span>
-        <h2>Workout complete!</h2>
+        <h2>Speed run complete!</h2>
         <p>{longDate(date)}</p>
         <div className="stat-grid">
           <div>
@@ -234,8 +343,8 @@ export function DailyResults() {
             <small>Accuracy</small>
           </div>
           <div>
-            <strong>{Math.max(1, Math.round(record.elapsed / 1000))}s</strong>
-            <small>Time</small>
+            <strong>{formatStopwatch(record.elapsed)}</strong>
+            <small>Total time</small>
           </div>
           <div>
             <strong>+{record.xp}</strong>
@@ -247,7 +356,8 @@ export function DailyResults() {
           </div>
           <div>
             <strong>
-              {currentStreak(state)} <Flame size={16} />
+              {isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state)}{' '}
+              <Flame size={16} />
             </strong>
             <small>Day streak</small>
           </div>
@@ -257,11 +367,11 @@ export function DailyResults() {
             className="button soft"
             onClick={() =>
               void shareText(
-                'I completed the MindLoop daily workout with ' +
+                'I finished the 25-game MindLoop daily speed run in ' +
+                  formatStopwatch(record.elapsed) +
+                  ' with ' +
                   record.score +
-                  ' points and ' +
-                  record.accuracy +
-                  '% accuracy!',
+                  ' points!',
                 toast,
               )
             }
@@ -273,21 +383,26 @@ export function DailyResults() {
           </Link>
         </div>
         <Link to="/daily/play" className="text-action">
-          Replay workout
+          Replay speed run
         </Link>
       </section>
     </div>
   );
 }
+
 export function Boss() {
-  const { state, update } = useStore();
+  const { state, update, isRemoteMember, remoteSnapshot, toast } = useStore();
+  const completeBoss = useCompleteBossMutation();
   const [id] = useState(uid);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState(false);
+  const [scoreTotal, setScoreTotal] = useState(0);
+  const [roundCleared, setRoundCleared] = useState(false);
+  const level = isRemoteMember ? (remoteSnapshot?.progress?.level ?? 1) : levelFor(state.xp);
   const set = (['pattern', 'visual', 'logic'] as GameId[]).map((g, i) =>
     generate(g, 3, 'boss:' + id + ':' + i),
   );
-  if (levelFor(state.xp) < 5)
+  if (level < 5)
     return (
       <div className="page narrow">
         <Header title="Boss Challenge" back="/progress" />
@@ -308,7 +423,7 @@ export function Boss() {
         <div className="panel block celebration">
           <Trophy size={42} />
           <h2>Boss defeated</h2>
-          <p>Boss Breaker is in your achievement collection.</p>
+          <p>Boss Breaker is in your achievement collection (+100 XP · +75 MindCoins).</p>
           <Link className="button primary" to="/profile">
             View achievements
           </Link>
@@ -319,22 +434,38 @@ export function Boss() {
           challenge={set[index]}
           label={index + 1 + ' / 3'}
           mode="boss"
-          onComplete={() => {
+          onComplete={(result) => {
+            const nextScore = scoreTotal + result.score;
+            setScoreTotal(nextScore);
+            setRoundCleared(true);
             if (index === 2) {
-              update((s) =>
-                finishBoss(
-                  s,
-                  set.map((c) => c.id),
-                ),
-              );
+              if (isRemoteMember) {
+                void completeBoss
+                  .mutateAsync({ score: nextScore, requestId: crypto.randomUUID() })
+                  .then(() => toast('Boss defeated · +100 XP · +75 MindCoins'))
+                  .catch(() => {});
+              } else {
+                update((s) =>
+                  finishBoss(
+                    s,
+                    set.map((c) => c.id),
+                  ),
+                );
+              }
               setDone(true);
             }
           }}
         />
       )}
-      {!done && state.wins.some((w) => w.id === set[index].id) && index < 2 && (
+      {!done && roundCleared && index < 2 && (
         <div className="route-game-next">
-          <button className="button primary" onClick={() => setIndex((i) => i + 1)}>
+          <button
+            className="button primary"
+            onClick={() => {
+              setRoundCleared(false);
+              setIndex((i) => i + 1);
+            }}
+          >
             Next mechanic
           </button>
         </div>

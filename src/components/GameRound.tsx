@@ -20,6 +20,7 @@ import {
   difficultyName,
   extraHintFor,
   hintFor,
+  questionSizeClass,
   validate,
   type Answer,
   type Challenge,
@@ -27,7 +28,8 @@ import {
 } from '../games/engine';
 import { recordCompletion, useItem } from '../state/economy';
 import { levelFor } from '../state/mock';
-import { native, playFeedbackSound } from '../services/native';
+import { native } from '../services/native';
+import { playSound } from '../services/sound';
 import { useStore } from '../state/store';
 import { Coin, shareText } from './ui';
 type Props = {
@@ -63,6 +65,8 @@ export function GameRound({
   const [open, setOpen] = useState<number[]>([]);
   const [pairs, setPairs] = useState<number[]>([]);
   const [digits, setDigits] = useState('');
+  const [visualSecondsLeft, setVisualSecondsLeft] = useState(15);
+  const [visualTimedOut, setVisualTimedOut] = useState(false);
   const [result, setResult] = useState<Pick<Result, 'score' | 'elapsed' | 'xp' | 'coins'>>();
   const [already, setAlready] = useState(false);
   const started = useRef(Date.now());
@@ -77,6 +81,25 @@ export function GameRound({
     return () => clearTimeout(timeout);
   }, [active, memory, reveal, c.revealMs]);
   useEffect(() => {
+    if (!active || c.game !== 'visual' || reveal || result || visualTimedOut) return;
+    const deadline = Date.now() + 15_000;
+    setVisualSecondsLeft(15);
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setVisualSecondsLeft(remaining);
+      if (remaining === 0) {
+        clearInterval(interval);
+        setVisualTimedOut(true);
+        playSound('timeout', state.preferences.sound);
+        if (state.preferences.haptics) native.feedback('error');
+      } else if (remaining <= 5 && remaining < visualSecondsLeft) {
+        playSound('tick', state.preferences.sound);
+      }
+    }, 100);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, c.game, reveal, Boolean(result), visualTimedOut]);
+  useEffect(() => {
     if (!active || c.game !== 'reaction' || reaction !== 'wait') return;
     const timeout = setTimeout(() => {
       reacted.current = performance.now();
@@ -90,30 +113,51 @@ export function GameRound({
   }, [active]);
   const vibrate = (ok: boolean) => {
     if (state.preferences.haptics) native.feedback(ok ? 'success' : 'error');
-    if (state.preferences.sound) playFeedbackSound(ok);
+    playSound(ok ? 'correct' : 'wrong', state.preferences.sound);
   };
   function wrong(message = 'Close. Give it another try.') {
     setAttempts((a) => a + 1);
     setFeedback(message);
     vibrate(false);
   }
+  function formatCorrectAnswer() {
+    if (c.game === 'visual' && Array.isArray(c.answer)) {
+      return 'Lit tiles: ' + c.answer.map((idx) => idx + 1).join(', ');
+    }
+    if (c.game === 'odd' && typeof c.answer === 'number') {
+      return 'Odd symbol was tile #' + (c.answer + 1);
+    }
+    if (c.game === 'reaction') {
+      return 'Target: under ' + c.answer + ' ms';
+    }
+    return 'Correct answer: ' + String(c.answer);
+  }
   function submit(answer: Answer, extraAttempts = 0) {
     if (lock.current || !active || result) return;
     if (!validate(c, answer)) {
-      wrong();
+      wrong('Not quite · ' + formatCorrectAnswer());
       return;
     }
     lock.current = true;
     const elapsed = Math.max(1, Date.now() - started.current);
     if (practiceOnly) {
-      setResult({
+      const practiceResult: Result = {
+        id: c.id,
+        game: c.game,
+        difficulty: c.difficulty,
+        day: '',
         score: calculateScore(c.difficulty, attempts + extraAttempts + 1, elapsed),
+        tries: attempts + extraAttempts + 1,
         elapsed,
         xp: 0,
         coins: 0,
-      });
+        mode,
+        fingerprint: '',
+      };
+      setResult(practiceResult);
       setFeedback('');
       vibrate(true);
+      onComplete?.(practiceResult);
       return;
     }
     const applied = update(
@@ -154,6 +198,7 @@ export function GameRound({
       const nextPairs = [...pairs, first, i];
       setPairs(nextPairs);
       setOpen([]);
+      playSound('match', state.preferences.sound);
       if (nextPairs.length === c.tiles.length) submit(nextPairs.length / 2);
       return;
     }
@@ -253,16 +298,7 @@ export function GameRound({
                 initial={{ opacity: 0.5, scale: 0.97 }}
                 animate={{ opacity: active ? 1 : 0.6, scale: active ? 1 : 0.97 }}
                 transition={{ duration: 0.2 }}
-                className={
-                  'question ' +
-                  (c.game === 'logic' ||
-                  c.game === 'advanced' ||
-                  c.game === 'word' ||
-                  c.game === 'trivia'
-                    ? 'question-sentence'
-                    : '') +
-                  (c.game === 'pattern' ? ' question-sequence' : '')
-                }
+                className={'question ' + questionSizeClass(c.game, c.display)}
                 style={c.ink ? { color: c.ink } : undefined}
               >
                 {c.display}
@@ -284,8 +320,23 @@ export function GameRound({
           {c.game === 'visual' && (
             <>
               <p className="game-instruction">
-                {reveal ? 'Get a good look…' : 'Tap the tiles you saw light up.'}
+                {reveal
+                  ? 'Get a good look…'
+                  : visualTimedOut
+                    ? 'Time’s up!'
+                    : 'Tap the tiles you saw light up.'}
               </p>
+              {!reveal && !visualTimedOut && (
+                <div className="memory-timer" role="timer" aria-live="off">
+                  <div className={'memory-timer-meta ' + (visualSecondsLeft <= 5 ? 'urgent' : '')}>
+                    <span>Time left</span>
+                    <span>{visualSecondsLeft}s</span>
+                  </div>
+                  <div className={'memory-timer-track ' + (visualSecondsLeft <= 5 ? 'urgent' : '')}>
+                    <span style={{ width: `${(visualSecondsLeft / 15) * 100}%` }} />
+                  </div>
+                </div>
+              )}
               <div
                 className="tile-grid"
                 style={{ gridTemplateColumns: 'repeat(' + c.columns + ',1fr)' }}
@@ -303,12 +354,12 @@ export function GameRound({
                     aria-pressed={
                       reveal ? (c.answer as number[]).includes(i) : selected.includes(i)
                     }
-                    disabled={reveal || !active}
+                    disabled={reveal || visualTimedOut || !active}
                     onClick={() => choose(i)}
                   />
                 ))}
               </div>
-              {!reveal && (
+              {!reveal && !visualTimedOut && (
                 <button
                   className="button primary"
                   disabled={!selected.length}
@@ -316,6 +367,20 @@ export function GameRound({
                 >
                   Check pattern
                 </button>
+              )}
+              {visualTimedOut && (
+                <div className="result-actions">
+                  {next && (
+                    <button className="button primary" onClick={next}>
+                      Next challenge <ArrowRight size={16} />
+                    </button>
+                  )}
+                  {replay && (
+                    <button className="button soft" onClick={replay}>
+                      <RotateCw size={15} /> Try again
+                    </button>
+                  )}
+                </div>
               )}
             </>
           )}

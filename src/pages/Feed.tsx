@@ -1,259 +1,392 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AppLink as Link } from '../navigation/AppNavigation';
-import { Bookmark, Heart, MessageCircle, MoreHorizontal, Send } from 'lucide-react';
+import { Bookmark, Heart, LockKeyhole, MessageCircle, Plus, Send } from 'lucide-react';
 import { Avatar, Empty, Header, Modal, shareText, SymbolIcon } from '../components/ui';
-import { feed, people } from '../state/mock';
+import { BrainTrapsSection } from '../components/BrainTraps';
+import { MascotPet } from '../components/MascotPet';
+import { ApiError, type ApiFeedPost } from '../services/api';
+import {
+  useAddCommentMutation,
+  useCreatePostMutation,
+  useFeedQuery,
+  useToggleFollowMutation,
+  useToggleLikeMutation,
+  useToggleSaveMutation,
+} from '../services/queries';
+import { avatarSrcForSlug } from '../state/avatars';
+import { feed as mockFeed, people } from '../state/mock';
 import { useStore } from '../state/store';
 import type { Post } from '../state/types';
-function Activity() {
-  return (
-    <section className="friend-activity" aria-label="Friend activity">
-      <h2>Friend activity</h2>
-      <div className="activity-list">
-        {people.slice(0, 5).map((person) => (
-          <Link
-            className="activity-person"
-            key={person.id}
-            to={'/user/' + person.id}
-            aria-label={person.name + ', ' + person.badge}
-          >
-            <Avatar src={person.avatar} name={person.name} size={47} />
-            <strong>{person.name.split(' ')[0]}</strong>
-            <small>{person.badge}</small>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-function PostCard({ post }: { post: Post }) {
-  const { state, update, toast } = useStore();
-  const [comments, setComments] = useState(false);
-  const [menu, setMenu] = useState(false);
+
+function RemotePostCard({ post, playerLevel }: { post: ApiFeedPost; playerLevel: number }) {
+  const { toast, remoteSnapshot } = useStore();
+  const toggleLike = useToggleLikeMutation();
+  const toggleSave = useToggleSaveMutation();
+  const toggleFollow = useToggleFollowMutation();
+  const addComment = useAddCommentMutation();
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const own = post.author === state.profile.id;
-  const person = own ? state.profile : (people.find((p) => p.id === post.author) ?? people[0]);
-  const profile = own ? '/profile' : '/user/' + person.id;
-  const liked = state.liked.includes(post.id),
-    saved = state.savedPosts.includes(post.id),
-    followed = state.followed.includes(person.id);
-  const chat = [...post.comments, ...(state.comments[post.id] ?? [])];
-  const toggle = (key: 'liked' | 'savedPosts') =>
-    update((s) => ({
-      ...s,
-      [key]: s[key].includes(post.id) ? s[key].filter((i) => i !== post.id) : [...s[key], post.id],
-    }));
+  const [commentError, setCommentError] = useState('');
+  const isSelf = remoteSnapshot?.profile?.id === post.author.id;
+
+  function submitComment(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setCommentError('');
+    addComment.mutate(
+      { postId: post.id, body: text },
+      {
+        onSuccess: () => setDraft(''),
+        onError: (err) =>
+          setCommentError(err instanceof ApiError ? err.message : 'Could not post comment.'),
+      },
+    );
+  }
+
   return (
-    <article className="post panel" id={post.id}>
-      <header className="post-heading">
-        <Link to={profile}>
-          <Avatar src={person.avatar} name={person.name} />
+    <article className="panel post">
+      <div className="post-head">
+        <Link to={isSelf ? '/profile' : '/user/' + post.author.username} className="inline">
+          <Avatar
+            src={avatarSrcForSlug(post.author.avatar)}
+            name={post.author.display_name}
+            size={40}
+          />
           <span>
-            <strong>{person.name}</strong>
+            <strong>{post.author.display_name}</strong>
             <small>
-              @{person.handle} <i>·</i> {post.time}
+              @{post.author.username} · Lv {post.author.level}
             </small>
           </span>
         </Link>
-        <button className="icon-button" aria-label="Post options" onClick={() => setMenu(true)}>
-          <MoreHorizontal size={21} />
-        </button>
-      </header>
-      <p className="post-copy">{post.caption}</p>
-      <div className={'achievement-art ' + post.tone + (post.id === 'p1' ? ' flame-art' : '')}>
-        <div className="art-text">
-          <span>{post.tag}</span>
-          <strong>{post.value}</strong>
-          <b>{post.unit}</b>
-        </div>
-        {post.id !== 'p1' && (
-          <div className="art-glyph">
-            <SymbolIcon
-              name={
-                post.tone === 'rose'
-                  ? 'brain'
-                  : post.tone === 'mint'
-                    ? 'target'
-                    : post.tone === 'blue'
-                      ? 'clock'
-                      : 'trophy'
-              }
-              size={85}
-            />
-          </div>
+        {!isSelf && (
+          <button
+            className="button soft compact"
+            disabled={toggleFollow.isPending}
+            onClick={() => toggleFollow.mutate(post.author.username)}
+          >
+            {post.following ? 'Following' : 'Follow'}
+          </button>
         )}
       </div>
+
+      <div className={'milestone-card ' + post.tone}>
+        <div>
+          <span>{post.tag}</span>
+          <h3>{post.title}</h3>
+          <strong>
+            {post.value} {post.unit && <small>{post.unit}</small>}
+          </strong>
+        </div>
+        <MascotPet pet={post.author.pet} size={58} />
+      </div>
+
+      {post.caption && <p>{post.caption}</p>}
+
       <div className="post-actions">
         <button
-          className={liked ? 'liked' : ''}
-          aria-label={liked ? 'Unlike post' : 'Like post'}
-          aria-pressed={liked}
-          onClick={() => toggle('liked')}
+          aria-label={post.liked ? 'Unlike post' : 'Like post'}
+          aria-pressed={post.liked}
+          onClick={() => toggleLike.mutate(post.id)}
         >
-          <Heart size={21} fill={liked ? 'currentColor' : 'none'} />
-          <span>{post.likes + Number(liked)}</span>
+          <Heart size={19} fill={post.liked ? 'currentColor' : 'none'} />
+          <small>{post.likes}</small>
         </button>
-        <button aria-label="View comments" onClick={() => setComments(true)}>
-          <MessageCircle size={20} />
-          <span>{chat.length}</span>
+        <button aria-label="Comments" onClick={() => setCommentsOpen((open) => !open)}>
+          <MessageCircle size={19} />
+          <small>{post.comments.length}</small>
+        </button>
+        <button
+          aria-label={post.saved ? 'Unsave post' : 'Save post'}
+          aria-pressed={post.saved}
+          onClick={() => toggleSave.mutate(post.id)}
+        >
+          <Bookmark size={19} fill={post.saved ? 'currentColor' : 'none'} />
         </button>
         <button
           aria-label="Share post"
           onClick={() =>
-            void shareText(
-              person.name + ' · ' + post.title,
-              toast,
-              window.location.origin + '/#/feed?post=' + post.id,
-            )
+            void shareText(`${post.author.display_name}: ${post.title} on MindLoop`, toast)
           }
         >
-          <Send size={19} />
-        </button>
-        <button
-          className={'post-save ' + (saved ? 'saved' : '')}
-          aria-label={saved ? 'Unsave post' : 'Save post'}
-          aria-pressed={saved}
-          onClick={() => toggle('savedPosts')}
-        >
-          <Bookmark size={20} fill={saved ? 'currentColor' : 'none'} />
+          <Send size={18} />
         </button>
       </div>
-      {comments && (
-        <Modal title="Comments" onClose={() => setComments(false)}>
-          <div className="comment-list">
-            {chat.length === 0 ? (
-              <p className="muted">Be the first to comment.</p>
-            ) : (
-              chat.map((c, i) => (
-                <p key={i}>
-                  <strong>{c.name}</strong>
-                  <br />
-                  {c.text}
-                </p>
-              ))
-            )}
-          </div>
-          <form
-            className="inline-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!draft.trim()) return;
-              update((s) => ({
-                ...s,
-                comments: {
-                  ...s.comments,
-                  [post.id]: [
-                    ...(s.comments[post.id] ?? []),
-                    { name: s.profile.name, text: draft.trim() },
-                  ],
-                },
-              }));
-              setDraft('');
-            }}
-          >
-            <input
-              placeholder="Add a comment"
-              aria-label="Add a comment"
-              value={draft}
-              maxLength={260}
-              onChange={(e) => setDraft(e.target.value)}
-              required
-            />
-            <button className="button primary" type="submit">
-              Post
-            </button>
-          </form>
-        </Modal>
-      )}
-      {menu && (
-        <Modal title="Post options" onClose={() => setMenu(false)}>
-          <div className="stack">
-            {!own && (
+
+      {commentsOpen && (
+        <div className="comments-box">
+          {post.comments.map((cm) => (
+            <p key={cm.id}>
+              <strong>{cm.display_name}</strong> {cm.body}
+            </p>
+          ))}
+          {playerLevel < 2 ? (
+            <small className="muted inline">
+              <LockKeyhole size={13} /> Reach Level 2 to comment on posts.
+            </small>
+          ) : (
+            <form className="comment-form" onSubmit={submitComment}>
+              <input
+                value={draft}
+                maxLength={240}
+                placeholder="Write a comment…"
+                onChange={(e) => setDraft(e.target.value)}
+              />
               <button
-                className="button soft"
-                onClick={() => {
-                  update((s) => ({
-                    ...s,
-                    followed: followed
-                      ? s.followed.filter((id) => id !== person.id)
-                      : [...s.followed, person.id],
-                  }));
-                  setMenu(false);
-                }}
+                className="button primary compact"
+                disabled={!draft.trim() || addComment.isPending}
               >
-                {followed ? 'Unfollow' : 'Follow'} {person.name.split(' ')[0]}
+                Post
               </button>
-            )}
-            <Link className="button soft" to={profile} onClick={() => setMenu(false)}>
-              View profile
-            </Link>
-            <button
-              className="button soft"
-              onClick={() => {
-                toggle('savedPosts');
-                setMenu(false);
-                toast(saved ? 'Post removed from saved' : 'Post saved');
-              }}
-            >
-              {saved ? 'Remove from saved' : 'Save achievement'}
-            </button>
-            {own && (
-              <button
-                className="button danger"
-                onClick={() => {
-                  update((s) => ({ ...s, posts: s.posts.filter((p) => p.id !== post.id) }));
-                  setMenu(false);
-                  toast('Post removed');
-                }}
-              >
-                Remove post
-              </button>
-            )}
-          </div>
-        </Modal>
+            </form>
+          )}
+          {commentError && (
+            <small className="error-text" role="alert">
+              {commentError}
+            </small>
+          )}
+        </div>
       )}
     </article>
   );
 }
-export function Feed() {
-  const { state } = useStore();
-  const [tab, setTab] = useState('For you');
-  const address = new URLSearchParams(window.location.hash.split('?')[1]).get('post');
-  const all = [...(state.preferences.privateProfile ? [] : state.posts), ...feed];
-  const selected = address ? all.find((x) => x.id === address) : undefined;
-  const list = (selected ? [selected, ...all.filter((p) => p.id !== address)] : all).filter((p) =>
-    tab === 'Following'
-      ? state.followed.includes(p.author) || p.author === state.profile.id
-      : tab === 'Saved'
-        ? state.savedPosts.includes(p.id)
-        : true,
-  );
+
+function RemoteFeed() {
+  const { remoteSnapshot, toast } = useStore();
+  const [tab, setTab] = useState<'all' | 'traps' | 'following' | 'saved'>('all');
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [caption, setCaption] = useState('');
+  const [error, setError] = useState('');
+  const feedQuery = useFeedQuery(tab === 'traps' ? 'all' : tab, tab !== 'traps');
+  const createPost = useCreatePostMutation();
+  const playerLevel = remoteSnapshot?.progress?.level ?? 1;
+
+  function submitPost(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    setError('');
+    createPost.mutate(
+      {
+        title: title.trim(),
+        caption: caption.trim(),
+        tag: 'MILESTONE',
+        value: `Lv ${playerLevel}`,
+        unit: '',
+        tone: 'mint',
+      },
+      {
+        onSuccess: () => {
+          setTitle('');
+          setCaption('');
+          setComposeOpen(false);
+          toast('Posted to Feed!');
+        },
+        onError: (err) =>
+          setError(err instanceof ApiError ? err.message : 'Could not publish post.'),
+      },
+    );
+  }
+
+  const rows = feedQuery.data ?? [];
+
   return (
-    <div className="feed-layout">
-      <Header title="Feed" />
-      <Activity />
-      <div className="seg-tabs feed-tabs" role="group" aria-label="Filter achievements">
-        {['For you', 'Following', 'Saved'].map((x) => (
+    <div className="page narrow">
+      <Header
+        title="Feed"
+        sub="Real wins from the MindLoop community"
+        actions={
           <button
-            key={x}
-            className={tab === x ? 'active' : ''}
-            aria-pressed={tab === x}
-            onClick={() => setTab(x)}
+            className="button primary compact"
+            disabled={playerLevel < 5}
+            title={playerLevel < 5 ? 'Unlocks at Level 5' : 'Share a milestone'}
+            onClick={() => setComposeOpen(true)}
           >
-            {x}
+            {playerLevel < 5 ? <LockKeyhole size={14} /> : <Plus size={16} />} Post
+          </button>
+        }
+      />
+
+      <div className="seg-tabs">
+        {(['all', 'traps', 'following', 'saved'] as const).map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+            {t === 'all'
+              ? 'For you'
+              : t === 'traps'
+                ? 'Brain Traps'
+                : t === 'following'
+                  ? 'Following'
+                  : 'Saved'}
           </button>
         ))}
       </div>
-      <div className="post-list">
-        {list.length ? (
-          list.map((post) => <PostCard key={post.id} post={post} />)
-        ) : (
-          <Empty
-            title={tab === 'Saved' ? 'Nothing saved yet' : 'No posts from people you follow'}
-            text={tab === 'Saved' ? 'Save an achievement to find it here.' : undefined}
-          />
-        )}
+
+      {tab === 'traps' ? (
+        <BrainTrapsSection />
+      ) : rows.length ? (
+        <div className="feed-list">
+          {rows.map((post) => (
+            <RemotePostCard key={post.id} post={post} playerLevel={playerLevel} />
+          ))}
+        </div>
+      ) : (
+        <Empty
+          title={
+            feedQuery.isLoading
+              ? 'Loading feed…'
+              : tab === 'saved'
+                ? 'Nothing saved yet'
+                : tab === 'following'
+                  ? 'No posts from people you follow'
+                  : 'No posts yet'
+          }
+          text={
+            playerLevel < 5
+              ? 'Reach Level 5 to publish your first milestone post!'
+              : 'Share your first milestone with the community.'
+          }
+        />
+      )}
+
+      {composeOpen && (
+        <Modal title="Share a milestone" onClose={() => setComposeOpen(false)}>
+          <form className="form-stack" onSubmit={submitPost}>
+            <label>
+              Headline
+              <input
+                value={title}
+                maxLength={80}
+                placeholder="e.g., Hit a 7-day streak!"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label>
+              Caption
+              <textarea
+                value={caption}
+                maxLength={280}
+                placeholder="Share a quick thought or tip…"
+                onChange={(e) => setCaption(e.target.value)}
+              />
+            </label>
+            {error && (
+              <p className="error-text" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="modal-actions">
+              <button type="button" className="button soft" onClick={() => setComposeOpen(false)}>
+                Cancel
+              </button>
+              <button className="button primary" disabled={!title.trim() || createPost.isPending}>
+                {createPost.isPending ? 'Publishing…' : 'Publish'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function LocalPostCard({ post }: { post: Post }) {
+  const { state, update, toast } = useStore();
+  const own = post.author === state.profile.id;
+  const person = own ? state.profile : (people.find((p) => p.id === post.author) ?? people[0]);
+  const liked = state.liked.includes(post.id);
+  const saved = state.savedPosts.includes(post.id);
+  return (
+    <article className="panel post">
+      <div className="post-head">
+        <Link to={own ? '/profile' : '/user/' + person.id} className="inline">
+          <Avatar src={person.avatar} name={person.name} size={40} />
+          <span>
+            <strong>{person.name}</strong>
+            <small>{post.time}</small>
+          </span>
+        </Link>
       </div>
+      <div className={'milestone-card ' + post.tone}>
+        <div>
+          <span>{post.tag}</span>
+          <h3>{post.title}</h3>
+          <strong>
+            {post.value} <small>{post.unit}</small>
+          </strong>
+        </div>
+        <SymbolIcon name="award" size={34} />
+      </div>
+      <p>{post.caption}</p>
+      <div className="post-actions">
+        <button
+          aria-label="Like"
+          aria-pressed={liked}
+          onClick={() =>
+            update((s) => ({
+              ...s,
+              liked: liked ? s.liked.filter((id) => id !== post.id) : [...s.liked, post.id],
+            }))
+          }
+        >
+          <Heart size={19} fill={liked ? 'currentColor' : 'none'} />
+          <small>{post.likes + (liked ? 1 : 0)}</small>
+        </button>
+        <button
+          aria-label="Save"
+          aria-pressed={saved}
+          onClick={() =>
+            update((s) => ({
+              ...s,
+              savedPosts: saved
+                ? s.savedPosts.filter((id) => id !== post.id)
+                : [...s.savedPosts, post.id],
+            }))
+          }
+        >
+          <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
+        </button>
+        <button
+          aria-label="Share"
+          onClick={() => void shareText(post.title + ' on MindLoop', toast)}
+        >
+          <Send size={18} />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+export function Feed() {
+  const { state, isRemoteMember } = useStore();
+  const [tab, setTab] = useState('For you');
+  if (isRemoteMember) return <RemoteFeed />;
+  const all = [...state.posts, ...mockFeed];
+  const visible =
+    tab === 'Saved'
+      ? all.filter((post) => state.savedPosts.includes(post.id))
+      : tab === 'Following'
+        ? all.filter((post) => state.followed.includes(post.author))
+        : all;
+  return (
+    <div className="page narrow">
+      <Header title="Feed" sub="Prototype social milestones" />
+      <div className="seg-tabs">
+        {['For you', 'Following', 'Saved'].map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {visible.length ? (
+        <div className="feed-list">
+          {visible.map((post) => (
+            <LocalPostCard key={post.id} post={post} />
+          ))}
+        </div>
+      ) : (
+        <Empty title={tab === 'Saved' ? 'Nothing saved yet' : 'No posts from people you follow'} />
+      )}
     </div>
   );
 }

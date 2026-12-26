@@ -1,23 +1,45 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, Gamepad2, RefreshCw, Search, Swords, Trophy, X } from 'lucide-react';
+import { Check, Gamepad2, LockKeyhole, RefreshCw, Search, Swords, Trophy, X } from 'lucide-react';
 import { Avatar, Coin, Empty, Header } from './ui';
 import { gameInfo, type GameId } from '../games/catalog';
-import { difficultyFor, difficultyName, type Difficulty } from '../games/engine';
-import { ApiError, type ApiCompetition } from '../services/api';
+import { difficultyFor, difficultyName, questionSizeClass, type Difficulty } from '../games/engine';
+import { ApiError, type ApiCompetition, type PublicPlayer } from '../services/api';
 import {
   useCompetitionActionMutation,
   useCompetitionQuery,
   useCompetitionsQuery,
   useCreateStakeMutation,
-  usePlayerSearchQuery,
   useQueueDuelMutation,
+  useSearchPlayersQuery,
   useSubmitRoundMutation,
 } from '../services/queries';
+import { playSound } from '../services/sound';
 import { avatarSrcForSlug } from '../state/avatars';
 import { useStore } from '../state/store';
+import { RaceRooms } from './RaceRooms';
 
-const SCORED_GAMES: GameId[] = ['math', 'pattern', 'color', 'logic', 'word', 'trivia', 'advanced'];
+const ALL_GAMES: GameId[] = [
+  'math',
+  'visual',
+  'pattern',
+  'color',
+  'recall',
+  'odd',
+  'match',
+  'logic',
+  'reaction',
+  'word',
+  'trivia',
+  'advanced',
+];
+
+function stakeCapForLevel(level: number) {
+  if (level < 3) return 0;
+  if (level < 5) return 25;
+  if (level < 12) return 100;
+  return 1_073_741_823;
+}
 
 function formatCountdown(targetIso: string | null, now: number) {
   if (!targetIso) return 0;
@@ -33,17 +55,25 @@ function RoomView({
   myId: string;
   onBack: () => void;
 }) {
-  const { toast } = useStore();
+  const { toast, state } = useStore();
   const submitRound = useSubmitRoundMutation();
   const action = useCompetitionActionMutation();
   const [now, setNow] = useState(() => Date.now());
   const [submitError, setSubmitError] = useState('');
+  const playedStartSound = useState(() => ({ done: false }))[0];
 
   const round = room.round;
   const opensIn = formatCountdown(round?.opensAt ?? room.startsAt, now);
   const waitingForOpen = Boolean(round && !round.question && round.score === null && opensIn > 0);
   const me = room.players.find((player) => player.id === myId);
   const opponent = room.players.find((player) => player.id !== myId);
+
+  useEffect(() => {
+    if (round?.question && !playedStartSound.done) {
+      playedStartSound.done = true;
+      playSound('duelStart', state.preferences.sound);
+    }
+  }, [round?.question, playedStartSound, state.preferences.sound]);
 
   useEffect(() => {
     if (!waitingForOpen && room.status !== 'active' && room.status !== 'waiting') return;
@@ -56,6 +86,7 @@ function RoomView({
     setSubmitError('');
     try {
       const result = await submitRound.mutateAsync({ roundId: round.id, answer: option });
+      playSound(result.correct ? 'correct' : 'wrong', state.preferences.sound);
       toast(result.correct ? `Locked in · ${result.score} pts` : 'Answer submitted');
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.message : 'Could not submit answer.');
@@ -143,7 +174,7 @@ function RoomView({
                 disabled={action.isPending}
                 onClick={() => void runAction('cancel')}
               >
-                Cancel & refund stake
+                Cancel &amp; refund stake
               </button>
             </>
           ) : (
@@ -158,7 +189,7 @@ function RoomView({
                   disabled={action.isPending}
                   onClick={() => void runAction('accept')}
                 >
-                  <Check size={16} /> Accept & play
+                  <Check size={16} /> Accept &amp; play
                 </button>
                 <button
                   className="button soft"
@@ -184,16 +215,7 @@ function RoomView({
         <div className="game-body">
           <span className="game-prompt">{round.question.prompt}</span>
           <div
-            className={
-              'question ' +
-              (round.question.game === 'logic' ||
-              round.question.game === 'advanced' ||
-              round.question.game === 'word' ||
-              round.question.game === 'trivia'
-                ? 'question-sentence'
-                : '') +
-              (round.question.game === 'pattern' ? ' question-sequence' : '')
-            }
+            className={'question ' + questionSizeClass(round.question.game, round.question.display)}
             style={round.question.ink ? { color: round.question.ink } : undefined}
           >
             {round.question.display}
@@ -221,6 +243,9 @@ function RoomView({
             You scored <strong>{round.score} pts</strong> ({round.correct ? 'Correct' : 'Incorrect'}
             ). Waiting for your opponent…
           </p>
+          {!round.correct && round.correctAnswer !== undefined && round.correctAnswer !== null && (
+            <span className="pill">Correct answer: {String(round.correctAnswer)}</span>
+          )}
           <button
             className="button soft compact"
             disabled={action.isPending}
@@ -271,23 +296,38 @@ export function RemoteCompetitions() {
   const { remoteSnapshot, toast } = useStore();
   const [query, setQuery] = useSearchParams();
   const selectedId = query.get('room') ?? undefined;
-  const [tab, setTab] = useState<'duel' | 'stake'>('duel');
+  const presetTab =
+    query.get('tab') === 'stake' ? 'stake' : query.get('tab') === 'rooms' ? 'rooms' : 'duel';
+  const presetOpponent = query.get('opponent') ?? '';
+
+  const [tab, setTab] = useState<'duel' | 'stake' | 'rooms'>(presetTab);
   const [game, setGame] = useState<GameId>('math');
   const playerLevel = remoteSnapshot?.progress?.level ?? 1;
   const [difficulty, setDifficulty] = useState<Difficulty>(() => difficultyFor(0, playerLevel));
-  const [username, setUsername] = useState('');
+  const [searchTerm, setSearchTerm] = useState(presetOpponent);
+  const [pickedPlayer, setPickedPlayer] = useState<PublicPlayer | null>(null);
   const [stakeAmount, setStakeAmount] = useState(10);
   const [formError, setFormError] = useState('');
 
   const myId = remoteSnapshot?.profile?.id ?? '';
   const coins = remoteSnapshot?.progress?.coins ?? 0;
+  const stakeCap = stakeCapForLevel(playerLevel);
+  const maxAllowedStake = Math.min(coins, stakeCap);
 
   const rooms = useCompetitionsQuery(true);
   const activeRoom = useCompetitionQuery(selectedId, Boolean(selectedId));
-  const playerSearch = usePlayerSearchQuery(username, tab === 'stake');
+  const playerSearch = useSearchPlayersQuery(searchTerm, tab === 'stake');
   const queueDuel = useQueueDuelMutation();
   const createStake = useCreateStakeMutation();
-  const foundPlayer = playerSearch.data?.[0];
+
+  useEffect(() => {
+    if (presetOpponent && playerSearch.data?.length) {
+      const exact = playerSearch.data.find(
+        (p) => p.username.toLowerCase() === presetOpponent.toLowerCase(),
+      );
+      if (exact) setPickedPlayer(exact);
+    }
+  }, [presetOpponent, playerSearch.data]);
 
   async function startDuel() {
     setFormError('');
@@ -304,11 +344,11 @@ export function RemoteCompetitions() {
   }
 
   async function sendStake() {
-    if (!foundPlayer) return;
+    if (!pickedPlayer) return;
     setFormError('');
     try {
       const room = await createStake.mutateAsync({
-        username: foundPlayer.username,
+        username: pickedPlayer.username,
         game,
         difficulty,
         stake: stakeAmount,
@@ -324,7 +364,7 @@ export function RemoteCompetitions() {
   return (
     <div className="page narrow">
       <Header
-        title="Brain Duel"
+        title="Duel & Stakes"
         sub="Live server-verified matches"
         back="/leaderboard"
         actions={
@@ -349,137 +389,194 @@ export function RemoteCompetitions() {
             <button className={tab === 'stake' ? 'active' : ''} onClick={() => setTab('stake')}>
               Stake Challenge
             </button>
+            <button className={tab === 'rooms' ? 'active' : ''} onClick={() => setTab('rooms')}>
+              Rooms (30)
+            </button>
           </div>
 
-          <section className="panel block form-stack">
-            <label>
-              Game
-              <select value={game} onChange={(e) => setGame(e.target.value as GameId)}>
-                {SCORED_GAMES.map((id) => (
-                  <option key={id} value={id}>
-                    {gameInfo(id).name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Difficulty
-              <select
-                value={difficulty}
-                onChange={(e) => setDifficulty(Number(e.target.value) as Difficulty)}
-              >
-                {[1, 2, 3].map((level) => (
-                  <option key={level} value={level}>
-                    {difficultyName(level as Difficulty)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {tab === 'duel' ? (
-              <button
-                className="button primary"
-                disabled={queueDuel.isPending}
-                onClick={() => void startDuel()}
-              >
-                <Gamepad2 size={18} /> {queueDuel.isPending ? 'Matching…' : 'Find opponent'}
-              </button>
-            ) : (
-              <>
+          {tab === 'rooms' ? (
+            <RaceRooms />
+          ) : (
+            <>
+              <section className="panel block form-stack">
                 <label>
-                  Opponent username
-                  <input
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    value={username}
-                    placeholder="Exact username"
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      setFormError('');
-                    }}
-                  />
+                  Game
+                  <select value={game} onChange={(e) => setGame(e.target.value as GameId)}>
+                    {ALL_GAMES.map((id) => (
+                      <option key={id} value={id}>
+                        {gameInfo(id).name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                {username.trim().length >= 2 && (
-                  <div className="data-row">
-                    {playerSearch.isFetching ? (
-                      <small className="muted">Searching…</small>
-                    ) : foundPlayer ? (
-                      <>
-                        <Avatar
-                          src={avatarSrcForSlug(foundPlayer.avatar)}
-                          name={foundPlayer.display_name}
-                          size={34}
-                        />
-                        <span>
-                          <strong>{foundPlayer.display_name}</strong>
-                          <small>@{foundPlayer.username}</small>
-                        </span>
-                        <Check size={16} />
-                      </>
-                    ) : (
-                      <>
-                        <Search size={16} />
-                        <small className="muted">No discoverable player found.</small>
-                      </>
-                    )}
+                <label>
+                  Difficulty
+                  <select
+                    value={difficulty}
+                    onChange={(e) => setDifficulty(Number(e.target.value) as Difficulty)}
+                  >
+                    {[1, 2, 3].map((level) => (
+                      <option key={level} value={level}>
+                        {difficultyName(level as Difficulty)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {tab === 'duel' ? (
+                  playerLevel < 2 ? (
+                    <div className="celebration">
+                      <LockKeyhole size={26} />
+                      <strong>Unlocks at Level 2</strong>
+                      <small className="muted">
+                        Play a few rounds to unlock free live Brain Duels (+20 MindCoins per win).
+                      </small>
+                    </div>
+                  ) : (
+                    <button
+                      className="button primary"
+                      disabled={queueDuel.isPending}
+                      onClick={() => void startDuel()}
+                    >
+                      <Gamepad2 size={18} /> {queueDuel.isPending ? 'Matching…' : 'Find opponent'}
+                    </button>
+                  )
+                ) : playerLevel < 3 ? (
+                  <div className="celebration">
+                    <LockKeyhole size={26} />
+                    <strong>Unlocks at Level 3</strong>
+                    <small className="muted">
+                      Stake up to 25 MindCoins at Level 3, 100 at Level 5, and unlimited at Level
+                      12.
+                    </small>
                   </div>
+                ) : (
+                  <>
+                    <label>
+                      Search opponent
+                      <input
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={searchTerm}
+                        placeholder="Search by username or name"
+                        onChange={(e) => {
+                          setSearchTerm(e.target.value);
+                          setPickedPlayer(null);
+                          setFormError('');
+                        }}
+                      />
+                    </label>
+
+                    <div className="player-pick-list" role="listbox" aria-label="Choose opponent">
+                      {playerSearch.isFetching ? (
+                        <small className="muted">Searching players…</small>
+                      ) : playerSearch.data?.length ? (
+                        playerSearch.data.map((player) => {
+                          const active = pickedPlayer?.id === player.id;
+                          return (
+                            <button
+                              key={player.id}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              className={'data-row player-pick-row ' + (active ? 'selected' : '')}
+                              onClick={() => setPickedPlayer(player)}
+                            >
+                              <Avatar
+                                src={avatarSrcForSlug(player.avatar)}
+                                name={player.display_name}
+                                size={34}
+                              />
+                              <span>
+                                <strong>{player.display_name}</strong>
+                                <small>
+                                  @{player.username}
+                                  {player.level ? ` · Lv ${player.level}` : ''}
+                                </small>
+                              </span>
+                              {active && <Check size={16} />}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="data-row">
+                          <Search size={16} />
+                          <small className="muted">No discoverable players found.</small>
+                        </div>
+                      )}
+                    </div>
+
+                    <label>
+                      MindCoin stake{' '}
+                      <small className="muted">
+                        (
+                        {stakeCap >= 1_000_000
+                          ? 'Unlimited cap'
+                          : `Max ${stakeCap} at Lv ${playerLevel}`}
+                        )
+                      </small>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, maxAllowedStake)}
+                        value={stakeAmount}
+                        onChange={(e) => setStakeAmount(Math.max(1, Number(e.target.value) || 1))}
+                      />
+                    </label>
+                    <button
+                      className="button primary"
+                      disabled={
+                        !pickedPlayer ||
+                        createStake.isPending ||
+                        stakeAmount > coins ||
+                        stakeAmount > stakeCap
+                      }
+                      onClick={() => void sendStake()}
+                    >
+                      <Coin />{' '}
+                      {createStake.isPending ? 'Creating…' : `Stake ${stakeAmount} MindCoins`}
+                    </button>
+                  </>
                 )}
-                <label>
-                  MindCoin stake
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.max(1, coins)}
-                    value={stakeAmount}
-                    onChange={(e) => setStakeAmount(Math.max(1, Number(e.target.value) || 1))}
+
+                {formError && (
+                  <p className="error-text" role="alert">
+                    {formError}
+                  </p>
+                )}
+              </section>
+
+              <section className="panel block">
+                <h2>Your rooms</h2>
+                {rooms.data?.length ? (
+                  rooms.data.map((room) => (
+                    <button
+                      key={room.id}
+                      className="data-row"
+                      onClick={() => setQuery({ room: room.id }, { replace: true })}
+                    >
+                      <span className="icon-tile violet">
+                        <Swords size={18} />
+                      </span>
+                      <span>
+                        <strong>
+                          {gameInfo(room.game).name} ·{' '}
+                          {room.kind === 'duel' ? 'Duel' : `${room.stake} coins`}
+                        </strong>
+                        <small>{room.status}</small>
+                      </span>
+                      <b>Open</b>
+                    </button>
+                  ))
+                ) : (
+                  <Empty
+                    title="No active challenges"
+                    text="Queue a Brain Duel or challenge a friend with MindCoins."
                   />
-                </label>
-                <button
-                  className="button primary"
-                  disabled={!foundPlayer || createStake.isPending || stakeAmount > coins}
-                  onClick={() => void sendStake()}
-                >
-                  <Coin /> {createStake.isPending ? 'Creating…' : `Stake ${stakeAmount} MindCoins`}
-                </button>
-              </>
-            )}
-
-            {formError && (
-              <p className="error-text" role="alert">
-                {formError}
-              </p>
-            )}
-          </section>
-
-          <section className="panel block">
-            <h2>Your rooms</h2>
-            {rooms.data?.length ? (
-              rooms.data.map((room) => (
-                <button
-                  key={room.id}
-                  className="data-row"
-                  onClick={() => setQuery({ room: room.id }, { replace: true })}
-                >
-                  <span className="icon-tile violet">
-                    <Swords size={18} />
-                  </span>
-                  <span>
-                    <strong>
-                      {gameInfo(room.game).name} ·{' '}
-                      {room.kind === 'duel' ? 'Duel' : `${room.stake} coins`}
-                    </strong>
-                    <small>{room.status}</small>
-                  </span>
-                  <b>Open</b>
-                </button>
-              ))
-            ) : (
-              <Empty
-                title="No active challenges"
-                text="Queue a Brain Duel or challenge a friend with MindCoins."
-              />
-            )}
-          </section>
+                )}
+              </section>
+            </>
+          )}
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { gameInfo, type GameId } from './catalog.ts';
+import { categories, gameInfo, games, type Category, type GameId } from './catalog.ts';
 
 export type Difficulty = 1 | 2 | 3;
 export type Answer = string | number | number[];
@@ -29,6 +29,18 @@ export type Result = {
   mode: 'practice' | 'daily' | 'duel' | 'boss';
   fingerprint: string;
 };
+export function questionSizeClass(game: GameId, display: string) {
+  if (game === 'logic' || game === 'advanced' || game === 'word' || game === 'trivia') {
+    return 'question-sentence';
+  }
+  if (game === 'pattern') return 'question-sequence';
+  const len = display.length;
+  if (len >= 21) return 'question-xs';
+  if (len >= 15) return 'question-sm';
+  if (len >= 10) return 'question-md';
+  return '';
+}
+
 export const difficultyName = (d: Difficulty) => ['', 'Easy', 'Medium', 'Hard'][d];
 export const difficultyFor = (wins: number, level = 1): Difficulty => {
   if (level >= 5) return 3;
@@ -192,66 +204,184 @@ export function generate(
     ink,
   });
   const numeric = (prompt: string, display: string, answer: number, hint: string) => {
-    const other = shuffle([-12, -10, -5, -3, -2, -1, 1, 2, 3, 4, 6, 10, 12], random)
+    const spread =
+      answer >= 200
+        ? [-40, -25, -20, -15, -10, -5, -2, -1, 1, 2, 5, 10, 15, 20, 25, 40]
+        : [-12, -10, -7, -5, -3, -2, -1, 1, 2, 3, 4, 6, 8, 10, 12];
+    const candidates = shuffle(spread, random)
       .map((delta) => answer + delta)
-      .filter((n) => n >= 0)
-      .slice(0, 3);
-    return choice(prompt, display, String(answer), [String(answer), ...other.map(String)], hint);
+      .filter((n) => n >= 0 && n !== answer);
+    const unique = Array.from(new Set(candidates)).slice(0, 3);
+    while (unique.length < 3) unique.push(answer + unique.length + 1);
+    return choice(prompt, display, String(answer), [String(answer), ...unique.map(String)], hint);
   };
   switch (game) {
     case 'math': {
-      const a = int(6 + bonus * 2, difficulty * 12 + 8 + bonus * 4),
-        b = int(2 + bonus, difficulty * 7 + 6 + bonus * 3),
-        c = int(2, 7 + Math.floor(bonus / 2));
-      const maxOp =
-        difficulty === 1 ? (bonus >= 3 ? 2 : 1) : difficulty === 2 ? (bonus >= 3 ? 3 : 2) : 3;
-      const op = int(0, maxOp);
-      if (op === 1)
+      // Pick across 9 mental-math archetypes scaled cleanly from Easy to Hard.
+      // 0: multi-step +/-, 1: multiply, 2: divide, 3: square, 4: sqrt,
+      // 5: cube, 6: cbrt, 7: sum of squares (a² + b²), 8: (a + b) × c
+      const kind = int(0, 8);
+      if (kind === 0) {
+        const steps = difficulty === 1 ? int(3, 3) : difficulty === 2 ? int(3, 4) : int(4, 5);
+        const start = int(12 + bonus * 2, 35 + difficulty * 18 + bonus * 4);
+        let total = start;
+        let display = String(start);
+        for (let s = 1; s < steps; s++) {
+          const maxTerm = 8 + difficulty * 9 + bonus * 2;
+          const add = total <= 10 || random() < 0.55;
+          const term = add ? int(4, maxTerm) : int(3, Math.min(maxTerm, total - 1));
+          total = add ? total + term : total - term;
+          display += (add ? ' + ' : ' − ') + term;
+        }
         return numeric(
-          'Solve the equation',
-          a + b + ' − ' + b,
-          a,
-          'Count backward from the first number.',
+          `Solve the ${steps}-step equation`,
+          display,
+          total,
+          'Go left to right, or group easy pairs that make multiples of 10.',
         );
-      if (op === 2)
+      }
+      if (kind === 1) {
+        const a = int(
+          difficulty === 1 ? 8 : difficulty === 2 ? 12 : 16 + bonus,
+          difficulty === 1 ? 18 + bonus : difficulty === 2 ? 28 + bonus * 2 : 42 + bonus * 2,
+        );
+        const b = int(
+          difficulty === 1 ? 3 : difficulty === 2 ? 6 : 9,
+          difficulty === 1 ? 9 : difficulty === 2 ? 14 : 22,
+        );
         return numeric(
-          'Solve the equation',
-          a + ' × ' + c,
-          a * c,
-          'Think of multiplication as repeated addition.',
+          'Multiply the numbers',
+          `${a} × ${b}`,
+          a * b,
+          'Split the second number into tens and ones, then add the products.',
         );
-      if (op === 3)
+      }
+      if (kind === 2) {
+        const divisor = int(
+          difficulty === 1 ? 3 : difficulty === 2 ? 6 : 8,
+          difficulty === 1 ? 9 : difficulty === 2 ? 14 : 22,
+        );
+        const quotient = int(
+          difficulty === 1 ? 4 : difficulty === 2 ? 8 : 11,
+          difficulty === 1 ? 14 : difficulty === 2 ? 22 : 34,
+        );
         return numeric(
-          'Solve the equation',
-          '(' + a + ' + ' + b + ') × ' + c,
-          (a + b) * c,
-          'Add the numbers inside the parentheses first.',
+          'Divide evenly',
+          `${divisor * quotient} ÷ ${divisor}`,
+          quotient,
+          `Ask yourself: ${divisor} times what equals ${divisor * quotient}?`,
         );
+      }
+      if (kind === 3) {
+        const n = int(
+          difficulty === 1 ? 5 : difficulty === 2 ? 11 : 17,
+          difficulty === 1 ? 13 : difficulty === 2 ? 22 : 32 + Math.floor(bonus / 2),
+        );
+        return numeric(
+          'Calculate the square',
+          `${n}²`,
+          n * n,
+          `Try (a + b)² = a² + 2ab + b² by splitting ${n} at the nearest ten.`,
+        );
+      }
+      if (kind === 4) {
+        const n = int(
+          difficulty === 1 ? 4 : difficulty === 2 ? 11 : 16,
+          difficulty === 1 ? 13 : difficulty === 2 ? 23 : 35,
+        );
+        return numeric(
+          'Find the square root',
+          `√${n * n}`,
+          n,
+          'Check the last digit and bracket between two easy squares (like 10², 20², 30²).',
+        );
+      }
+      if (kind === 5) {
+        const n = int(
+          difficulty === 1 ? 2 : difficulty === 2 ? 4 : 6,
+          difficulty === 1 ? 5 : difficulty === 2 ? 9 : 12,
+        );
+        return numeric(
+          'Calculate the cube',
+          `${n}³`,
+          n * n * n,
+          `Compute ${n} × ${n} first, then multiply that result by ${n}.`,
+        );
+      }
+      if (kind === 6) {
+        const n = int(
+          difficulty === 1 ? 2 : difficulty === 2 ? 4 : 7,
+          difficulty === 1 ? 6 : difficulty === 2 ? 10 : 14,
+        );
+        return numeric(
+          'Find the cube root',
+          `∛${n * n * n}`,
+          n,
+          'Match the last digit of the cube and compare against 5³ (125) and 10³ (1000).',
+        );
+      }
+      if (kind === 7) {
+        const min = difficulty === 1 ? 2 : difficulty === 2 ? 4 : 7;
+        const max = difficulty === 1 ? 7 : difficulty === 2 ? 12 : 16;
+        const a = int(min, max);
+        let b = int(min, max);
+        if (b === a) b = a < max ? a + 1 : a - 1;
+        return numeric(
+          'Find the sum of squares',
+          `${a}² + ${b}²`,
+          a * a + b * b,
+          `Square ${a} first, then square ${b}, and add them. Shortcut: (${a} + ${b})² − 2 × ${a} × ${b}.`,
+        );
+      }
+      const a = int(8 + bonus, difficulty * 12 + 12 + bonus * 2);
+      const b = int(4 + Math.floor(bonus / 2), difficulty * 8 + 8 + bonus);
+      const c = int(difficulty === 1 ? 2 : 3, 6 + difficulty * 2);
       return numeric(
         'Solve the equation',
-        a + ' + ' + b,
-        a + b,
-        'Try adding to the nearest multiple of ten first.',
+        `(${a} + ${b}) × ${c}`,
+        (a + b) * c,
+        'Add the numbers inside the parentheses first, then multiply.',
       );
     }
     case 'visual': {
-      const columns = difficulty === 3 ? 4 : 3;
-      const tiles = Array.from({ length: columns ** 2 }, () => '');
+      // Scale grid size and lit block count progressively with difficulty & player level.
+      const columns =
+        difficulty === 1
+          ? bonus >= 4
+            ? 4
+            : 3
+          : difficulty === 2
+            ? bonus >= 4
+              ? 5
+              : 4
+            : bonus >= 5
+              ? 6
+              : 5;
+      const totalTiles = columns ** 2;
+      const litCount = Math.min(
+        totalTiles - 2,
+        difficulty === 1
+          ? 4 + Math.min(2, Math.floor(bonus / 3))
+          : difficulty === 2
+            ? 6 + Math.min(3, Math.floor(bonus / 2))
+            : 8 + Math.min(4, Math.floor(bonus / 2)),
+      );
+      const tiles = Array.from({ length: totalTiles }, () => '');
       const answer = shuffle(
         tiles.map((_, i) => i),
         random,
       )
-        .slice(0, difficulty + 2)
+        .slice(0, litCount)
         .sort((a, b) => a - b);
       return {
         ...base,
-        prompt: 'Remember the lit tiles',
+        prompt: `Remember the ${litCount} lit tiles`,
         display: '',
         tiles,
         columns,
         answer,
-        revealMs: Math.max(900, 2400 - difficulty * 200 - bonus * 60),
-        hint: 'Look for groups of tiles that touch.',
+        revealMs: Math.max(1500, 2100 + difficulty * 280 - bonus * 45),
+        hint: 'Look for groups or shapes formed by the lit tiles.',
       };
     }
     case 'pattern': {
@@ -426,18 +556,30 @@ export function nextUnique(
   }
   return generate(game, difficulty, seed + ':repeat', playerLevel);
 }
-const dailyPool: GameId[] = [
-  'math',
-  'pattern',
-  'color',
-  'odd',
-  'logic',
-  'visual',
-  'recall',
-  'match',
-];
-export function dailyChallenges(day: string) {
-  const selected = shuffle(dailyPool, seededRandom(day)).slice(0, 3);
-  return selected.map((id, i) => generate(id, i === 2 ? 2 : 1, 'daily:' + day + ':' + i));
+export const DAILY_COUNT = 25;
+export const DAILY_CATEGORY_COUNT = 4;
+
+export function dailyCategories(day: string): Category[] {
+  return shuffle(categories, seededRandom('daily-cats:' + day)).slice(0, DAILY_CATEGORY_COUNT);
+}
+
+export function dailyChallenges(day: string): Challenge[] {
+  const random = seededRandom('daily-set:' + day);
+  const pickedCategories = dailyCategories(day);
+  const perCategory = pickedCategories.map((category) =>
+    shuffle(
+      games.filter((game) => game.category === category).map((game) => game.id),
+      random,
+    ),
+  );
+  const rounds: Challenge[] = [];
+  for (let i = 0; i < DAILY_COUNT; i++) {
+    const bucket = perCategory[i % perCategory.length];
+    const gameId = bucket[Math.floor(i / perCategory.length) % bucket.length];
+    // Ramp cleanly across the 25-round speed run: Medium first, then Hard.
+    const difficulty: Difficulty = i < 12 ? 2 : 3;
+    rounds.push(generate(gameId, difficulty, 'daily:' + day + ':' + i));
+  }
+  return rounds;
 }
 export const gameLabel = (r: Result) => gameInfo(r.game).name;

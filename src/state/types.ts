@@ -14,6 +14,7 @@ export type Onboarding = {
   scrolling: string;
   categories: Category[];
   duration: number;
+  streakGoal?: number;
   apps: string[];
   monitor: boolean;
 };

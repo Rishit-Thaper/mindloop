@@ -5,6 +5,8 @@ import { DailyBanner } from '../components/DailyBanner';
 import { GameCard } from '../components/GameLibrary';
 import { Coin, Modal } from '../components/ui';
 import { categories, categoryPath, games, type Category } from '../games/catalog';
+import { api } from '../services/api';
+import { useDailyStatusQuery } from '../services/queries';
 import { currentStreak } from '../state/economy';
 import { canPlayGame, favoriteCategories } from '../state/mock';
 import { useStore } from '../state/store';
@@ -15,7 +17,10 @@ export function Home() {
   const guest = access === 'guest';
   const picks = favoriteCategories(state);
   const [draft, setDraft] = useState<Category[] | null>(null);
-  const finishedDaily = Boolean(state.daily[dayKey()]);
+  const dailyStatus = useDailyStatusQuery(dayKey(), isRemoteMember);
+  const finishedDaily = isRemoteMember
+    ? Boolean(dailyStatus.data?.todayRecord)
+    : Boolean(state.daily[dayKey()]);
   const streak = isRemoteMember ? (remoteSnapshot?.progress?.streak ?? 0) : currentStreak(state);
   const stats = [
     {
@@ -41,6 +46,9 @@ export function Home() {
   function saveCategories() {
     if (!draft?.length) return;
     update((current) => ({ ...current, favoriteCategories: draft }));
+    if (isRemoteMember) {
+      void api.savePreferences({ favoriteCategories: draft }).catch(() => {});
+    }
     setDraft(null);
   }
 
@@ -77,7 +85,9 @@ export function Home() {
 
           <DailyBanner
             heading="Daily challenge"
-            detail={finishedDaily ? 'Today’s workout is complete' : '3 games · About 3 min'}
+            detail={
+              finishedDaily ? 'Today’s speed run is complete' : '25 games · 4 random categories'
+            }
             to={finishedDaily ? '/daily/results' : '/daily'}
             action={finishedDaily ? 'See results' : 'View challenge'}
           />

@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { AppLink as Link } from '../navigation/AppNavigation';
 import { useStore } from '../state/store';
 import { Coin } from './ui';
+import { playSound } from '../services/sound';
 
 // Exact MindLoop logo subpaths copied verbatim from public/mindloop.svg
 const LOGO_SUBPATH_1 = 'M29 21c-4-4-11-4-15 0a10 10 0 0 0 14 14l8-8a10 10 0 1 1 0 14l-2-2';
@@ -82,6 +83,7 @@ export function LevelUpOverlay() {
 
   useEffect(() => {
     if (levelUp === null) return;
+    playSound('levelUp', state.preferences.sound);
     const previous = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {

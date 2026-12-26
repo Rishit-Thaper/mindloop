@@ -56,8 +56,6 @@ const stake = (amount, requestId = randomUUID()) =>
   rpc(alice, "public.invite_stake('bob','math',1::smallint,$1,$2)", [amount, requestId]);
 
 before(async () => {
-  // Only Supabase Auth's role and claim helpers are stubbed. The actual PostgreSQL
-  // migrations, functions, grants, RLS, importer, and constraints run unmodified.
   await db.exec(
     'create role anon; create role authenticated; create schema auth; ' +
       'create table auth.users(id uuid primary key); ' +
@@ -115,17 +113,19 @@ test('account setup enforces usernames and member rows remain private', async ()
   });
 });
 
-test('scored practice uses server answers, a stable retry receipt, and three wins for a streak', async () => {
+test('scored practice uses server answers, reveals correctAnswer on submit, and grants streak', async () => {
   const request = randomUUID();
   const first = await start(alice, request);
   assert.equal(first.id, (await start(alice, request)).id);
   assert.ok(first.question.options.length > 1);
   assert.equal(first.question.answer, undefined);
+  assert.equal(first.correctAnswer, undefined);
   await assert.rejects(submit(bob, first, 'wrong player'), hasCode('PT404'));
   await assert.rejects(submit(alice, first, 'not an option'), hasCode('PT400'));
   const correct = await answerFor(first);
   const result = await submit(alice, first, correct);
   assert.equal(result.correct, true);
+  assert.equal(result.correctAnswer, correct);
   assert.ok(result.score > 0);
   assert.deepEqual(await submit(alice, first, correct), result);
   assert.equal((await snapshot(alice)).progress.coins, 5);
@@ -133,8 +133,28 @@ test('scored practice uses server answers, a stable retry receipt, and three win
     const next = await start(alice);
     await submit(alice, next, await answerFor(next));
   }
-  assert.deepEqual((await snapshot(alice)).progress, { coins: 15, xp: 60, level: 1, streak: 1 });
-  assert.equal((await snapshot(bob)).progress.coins, 0);
+  const snap = await snapshot(alice);
+  assert.equal(snap.progress.coins, 15);
+  assert.equal(snap.progress.xp, 60);
+  assert.equal(snap.progress.level, 1);
+  assert.equal(snap.progress.streak, 1);
+  assert.equal(snap.progress.streakGoal, 7);
+});
+
+test('level unlocks gate Brain Duel (Lv 2) and Stake Challenges (Lv 3 + caps)', async () => {
+  // Alice is Level 1 right now -> both Duel and Stake must reject with PT403.
+  await assert.rejects(
+    rpc(alice, "public.queue_duel('logic',1::smallint,$1)", [randomUUID()]),
+    hasCode('PT403'),
+  );
+  await assert.rejects(stake(5), hasCode('PT403'));
+
+  // Promote alice to Level 3 (480 XP total) & bob to Level 3 (480 XP)
+  await query("select private.credit($1,'test_setup','lvl3_xp',420,0)", [alice]);
+  await query("select private.credit($1,'test_setup','lvl3_xp',480,0)", [bob]);
+  assert.equal((await snapshot(alice)).progress.level, 3);
+  // Stake cap at Level 3 is 25 coins -> 26 rejected with PT400.
+  await assert.rejects(stake(26), hasCode('PT400'));
 });
 
 test('stake invitation reveals a verified score, reserves both sides, and settles once', async () => {
@@ -252,7 +272,7 @@ test('a declined invitation and a tied match both release the stake', async () =
 });
 
 test('level and seven-day streak rewards are recorded once as separate coin receipts', async () => {
-  await query("select private.credit($1,'test_setup','xp',230,0)", [stranger]);
+  await query("select private.credit($1,'test_setup','xp',190,0)", [stranger]);
   await query(
     `insert into public.player_days (player_id, day, eligible_wins)
     select $1, (now() at time zone 'UTC')::date - d, 3 from generate_series(1,6) as d`,
@@ -262,12 +282,11 @@ test('level and seven-day streak rewards are recorded once as separate coin rece
     const round = await start(stranger);
     await submit(stranger, round, await answerFor(round));
   }
-  assert.deepEqual((await snapshot(stranger)).progress, {
-    xp: 310,
-    coins: 170,
-    streak: 7,
-    level: 2,
-  });
+  const snap = await snapshot(stranger);
+  assert.equal(snap.progress.xp, 270);
+  assert.equal(snap.progress.coins, 170);
+  assert.equal(snap.progress.streak, 7);
+  assert.equal(snap.progress.level, 2);
   assert.deepEqual(
     await as('authenticated', stranger, () =>
       query(
@@ -303,7 +322,6 @@ test('all five interactive games (visual, recall, odd, match, reaction) are scor
 });
 
 test('procedural games auto-replenish unseen questions when running low', async () => {
-  // Play more math difficulty-1 rounds than the initial seeded bank without hitting PT409.
   for (let i = 0; i < 40; i++) {
     const round = await rpc(bob, "public.start_scored_practice('math',1::smallint,$1)", [
       randomUUID(),
@@ -315,4 +333,157 @@ test('procedural games auto-replenish unseen questions when running low', async 
     "select count(*)::integer as total from private.questions where game_id = 'math' and pool = 'scored' and difficulty = 1",
   );
   assert.ok(total >= 40, `expected replenished bank >= 40, got ${total}`);
+});
+
+test('search_players, leaderboard, and public_profile return real data without emails', async () => {
+  const matches = await as('authenticated', alice, () =>
+    query("select * from public.search_players('')"),
+  );
+  assert.equal(matches.length, 2); // bob and stranger (excludes alice)
+
+  const board = await as('authenticated', alice, () =>
+    query("select * from public.leaderboard('all', null)"),
+  );
+  assert.equal(board.length, 3);
+  assert.equal(board[0].rank, 1);
+
+  const prof = await rpc(alice, "public.public_profile('bob')");
+  assert.equal(prof.username, 'bob');
+  assert.equal(prof.email, undefined);
+  assert.ok(prof.cosmetics.activePet === 'pet_loop');
+});
+
+test('shop purchases, custom banners, mascot pets, streak goals, daily run, and social feed work atomically', async () => {
+  // Streak goal
+  const goalSnap = await rpc(alice, 'public.set_streak_goal(14)');
+  assert.equal(goalSnap.progress.streakGoal, 14);
+
+  // Grant enough coins for rebalanced shop prices (Custom Banner 750 + Nova Cat 380 = 1130)
+  await query("select private.credit($1,'test_setup','shop_funds',0,1500)", [alice]);
+  await rpc(alice, "public.purchase_item('banner_custom',$1)", [randomUUID()]);
+  await rpc(alice, "public.purchase_item('pet_nova',$1)", [randomUUID()]);
+  const equipped = await rpc(
+    alice,
+    'public.equip_cosmetic(\'banner_custom\',\'{"primary":"#09090b","accent":"#22c55e","pattern":"waves"}\'::jsonb,\'pet_nova\')',
+  );
+  assert.equal(equipped.cosmetics.activeBanner, 'banner_custom');
+  assert.equal(equipped.cosmetics.activePet, 'pet_nova');
+
+  // Cannot equip unowned pet
+  await assert.rejects(rpc(bob, "public.equip_cosmetic(null,null,'pet_zen')"), hasCode('PT403'));
+
+  // Daily speed run completion receipt is once per day
+  const [{ today }] = await query("select (now() at time zone 'UTC')::date::text as today");
+  const run = await rpc(alice, 'public.complete_daily_run($1::date, 2500, 96, 84200, 25)', [today]);
+  assert.equal(run.rounds, 25);
+  const dailyStatus = await rpc(alice, 'public.daily_status($1::date)', [today]);
+  assert.equal(dailyStatus.leaderboard.length, 1);
+
+  // Social: follow, post (Lv 5+ required), like, save, comment (Lv 2+ required)
+  const follow = await rpc(bob, "public.toggle_follow('alice')");
+  assert.equal(follow.following, true);
+
+  // Fresh low-level account cannot post before Level 5 (bob reached Lv 5 during the 40-round math test).
+  const rookie = randomUUID();
+  await query('insert into auth.users values ($1)', [rookie]);
+  await rpc(rookie, "public.save_profile('rookie','orbit','Rookie','',true)");
+  await assert.rejects(
+    rpc(rookie, "public.create_post('Hello','caption','MILESTONE','★','','mint')"),
+    hasCode('PT403'),
+  );
+  await query("select private.credit($1,'test_setup','lvl5',1500,0)", [alice]);
+  const post = await rpc(
+    alice,
+    "public.create_post('Hit Level 5!','Unlocked Boss','LEVEL','5','Lv','violet')",
+  );
+  const liked = await rpc(bob, 'public.toggle_like($1)', [post.id]);
+  assert.equal(liked.liked, true);
+  assert.equal(liked.likes, 1);
+  const saved = await rpc(bob, 'public.toggle_save($1)', [post.id]);
+  assert.equal(saved.saved, true);
+  const comment = await rpc(bob, "public.add_comment($1,'Nice streak!')", [post.id]);
+  assert.equal(comment.body, 'Nice streak!');
+
+  const feedRows = await rpc(bob, "public.feed_list('following')");
+  assert.equal(feedRows.length, 1);
+  assert.equal(feedRows[0].comments.length, 1);
+  assert.equal(feedRows[0].author.pet, 'pet_nova');
+
+  // Preferences sync (merges keys instead of overwriting)
+  const prefs = await rpc(
+    alice,
+    'public.save_preferences(\'{"theme":"dark","streakGoal":14}\'::jsonb)',
+  );
+  assert.equal(prefs.theme, 'dark');
+  const merged = await rpc(alice, 'public.save_preferences(\'{"sound":false}\'::jsonb)');
+  assert.equal(merged.theme, 'dark');
+  assert.equal(merged.sound, false);
+  assert.deepEqual(await rpc(alice, 'public.get_preferences()'), merged);
+});
+
+test('brain traps UGC bounties and 2-4 player 30-game race rooms work atomically', async () => {
+  // 1. Brain Traps: Level 5+ required, bounty deducted, answer hidden until attempted
+  const lowbie = randomUUID();
+  await query('insert into auth.users values ($1)', [lowbie]);
+  await rpc(lowbie, "public.save_profile('lowbie','orbit','Lowbie','',true)");
+  await assert.rejects(
+    rpc(
+      lowbie,
+      `public.create_brain_trap('math','Trap 1','Solve','{"display":"2+2","options":["3","4","5","6"]}'::jsonb,'"4"'::jsonb,8000,0,5)`,
+    ),
+    hasCode('PT403'),
+  );
+
+  const [{ coins: beforeCoins }] = await query(
+    'select coins from public.player_totals where player_id = $1',
+    [alice],
+  );
+  const trap = await rpc(
+    alice,
+    `public.create_brain_trap('math','Chain Trap','Solve fast!','{"display":"12 + 8 × 2","options":["28","40","24","32"]}'::jsonb,'"28"'::jsonb,8000,50,5)`,
+  );
+  const [{ coins: afterCoins }] = await query(
+    'select coins from public.player_totals where player_id = $1',
+    [alice],
+  );
+  assert.equal(afterCoins, beforeCoins - 50);
+
+  const listed = await rpc(bob, "public.list_brain_traps('bounty')");
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].myAttempt, null);
+  assert.equal(listed[0].payload.answer, undefined);
+
+  const attempt = await rpc(bob, `public.attempt_brain_trap($1,'"28"'::jsonb,3200)`, [trap.id]);
+  assert.equal(attempt.correct, true);
+  assert.equal(attempt.bountyWon, 10);
+  assert.equal(attempt.xpWon, 10);
+  assert.equal(attempt.bountyRemaining, 40);
+
+  // 2. Multiplayer Race Rooms: min 2 players to start, max 4 players, 30 games
+  const room = await rpc(alice, 'public.create_race_room(30)');
+  assert.equal(room.totalGames, 30);
+  assert.equal(room.status, 'waiting');
+  await assert.rejects(rpc(alice, 'public.start_race_room($1)', [room.id]), hasCode('PT409'));
+
+  await rpc(bob, 'public.join_race_room($1)', [room.code]);
+  await rpc(stranger, 'public.join_race_room($1)', [room.code]);
+  await rpc(lowbie, 'public.join_race_room($1)', [room.code]);
+
+  const fifth = randomUUID();
+  await query('insert into auth.users values ($1)', [fifth]);
+  await rpc(fifth, "public.save_profile('fifth','orbit','Fifth','',true)");
+  await assert.rejects(rpc(fifth, 'public.join_race_room($1)', [room.code]), hasCode('PT409'));
+
+  const started = await rpc(alice, 'public.start_race_room($1)', [room.id]);
+  assert.equal(started.status, 'active');
+  assert.equal(started.players.length, 4);
+
+  await rpc(alice, 'public.update_race_progress($1,30,28,4200,45000,true)', [room.id]);
+  await rpc(bob, 'public.update_race_progress($1,30,28,4100,49000,true)', [room.id]);
+  await rpc(stranger, 'public.update_race_progress($1,30,25,3800,52000,true)', [room.id]);
+  const finished = await rpc(lowbie, 'public.update_race_progress($1,30,20,3000,60000,true)', [
+    room.id,
+  ]);
+  assert.equal(finished.status, 'finished');
+  assert.equal(finished.winnerId, alice);
 });

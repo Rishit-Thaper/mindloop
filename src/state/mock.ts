@@ -302,7 +302,7 @@ export const shopItems = [
   {
     id: 'shield',
     name: 'Streak shield',
-    price: 100,
+    price: 450,
     description: 'Protect one eligible missed day.',
     icon: 'shield',
     tone: 'blue',
@@ -310,7 +310,7 @@ export const shopItems = [
   {
     id: 'hint',
     name: 'Extra hint',
-    price: 15,
+    price: 60,
     description: 'Reveal a clue in a game.',
     icon: 'bulb',
     tone: 'gold',
@@ -318,7 +318,7 @@ export const shopItems = [
   {
     id: 'game',
     name: 'Game unlock',
-    price: 200,
+    price: 350,
     description: 'Unlock Word Link for practice.',
     icon: 'puzzle',
     tone: 'mint',
@@ -326,7 +326,7 @@ export const shopItems = [
   {
     id: 'bonus',
     name: 'Bonus challenge',
-    price: 150,
+    price: 300,
     description: 'Access a harder Logic Lab challenge.',
     icon: 'zap',
     tone: 'violet',
@@ -334,7 +334,7 @@ export const shopItems = [
   {
     id: 'profile',
     name: 'Studio profile theme',
-    price: 75,
+    price: 150,
     description: 'Give your profile a patterned cover.',
     icon: 'palette',
     tone: 'violet',
@@ -342,7 +342,7 @@ export const shopItems = [
   {
     id: 'avatar',
     name: 'Orbit avatar border',
-    price: 90,
+    price: 240,
     description: 'Add a double ring to your avatar.',
     icon: 'user',
     tone: 'rose',
@@ -350,7 +350,7 @@ export const shopItems = [
   {
     id: 'card',
     name: 'Midnight card theme',
-    price: 125,
+    price: 300,
     description: 'Give new achievement posts a midnight palette.',
     icon: 'image',
     tone: 'blue',
@@ -479,6 +479,38 @@ export function orderedGames(state: State) {
       (a, b) => Number(preferred.includes(b.category)) - Number(preferred.includes(a.category)),
     );
 }
-export function levelFor(xp: number) {
-  return Math.floor(xp / 240) + 1;
+export function xpStepForLevel(level: number): number {
+  return 200 + Math.max(0, Math.floor(level) - 1) * 80;
+}
+
+export function xpForLevel(level: number): number {
+  let total = 0;
+  for (let l = 1; l < Math.floor(level); l++) total += xpStepForLevel(l);
+  return total;
+}
+
+export function levelFor(xp: number): number {
+  const safeXp = Math.max(0, Math.floor(xp));
+  let level = 1;
+  let remaining = safeXp;
+  while (remaining >= xpStepForLevel(level)) {
+    remaining -= xpStepForLevel(level);
+    level++;
+  }
+  return level;
+}
+
+export function levelProgress(xp: number) {
+  const safeXp = Math.max(0, Math.floor(xp));
+  const level = levelFor(safeXp);
+  const start = xpForLevel(level);
+  const needed = xpStepForLevel(level);
+  const current = safeXp - start;
+  return {
+    level,
+    current,
+    needed,
+    remaining: Math.max(0, needed - current),
+    percent: (current / needed) * 100,
+  };
 }

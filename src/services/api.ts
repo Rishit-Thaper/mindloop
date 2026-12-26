@@ -1,7 +1,14 @@
 import type { GameId } from '../games/catalog';
 import type { Difficulty } from '../games/engine';
+import type { CustomBannerConfig } from '../components/ProfileBanner';
 
 export type AvatarSlug = 'orbit' | 'bolt' | 'pixel' | 'moon' | 'echo' | 'comet' | 'ghost' | 'tempo';
+
+export type ApiCosmetics = {
+  activeBanner: string;
+  customBanner: CustomBannerConfig;
+  activePet: string;
+};
 
 export type ApiProfile = {
   id: string;
@@ -10,6 +17,7 @@ export type ApiProfile = {
   display_name: string;
   bio: string;
   discoverable: boolean;
+  streak_goal?: number;
   created_at: string;
 };
 
@@ -18,6 +26,9 @@ export type ApiProgress = {
   coins: number;
   level: number;
   streak: number;
+  streakGoal?: number;
+  todayWins?: number;
+  cosmetics?: ApiCosmetics;
 };
 
 export type PlayerSnapshot = {
@@ -73,6 +84,7 @@ export type ApiRound = {
   score: number | null;
   correct: boolean | null;
   elapsedMs: number | null;
+  correctAnswer?: RoundAnswer | null;
   question: RoundQuestion | null;
 };
 
@@ -106,6 +118,120 @@ export type PublicPlayer = {
   username: string;
   avatar: AvatarSlug;
   display_name: string;
+  level?: number;
+};
+
+export type ApiLeaderboardEntry = {
+  id: string;
+  username: string;
+  avatar: AvatarSlug;
+  display_name: string;
+  level: number;
+  xp: number;
+  score: number;
+  rank: number;
+  is_self: boolean;
+};
+
+export type ApiPublicProfile = {
+  id: string;
+  username: string;
+  avatar: AvatarSlug;
+  display_name: string;
+  bio: string;
+  created_at: string;
+  xp: number;
+  level: number;
+  streak: number;
+  streakGoal: number;
+  cosmetics: ApiCosmetics;
+  followers: number;
+  following: number;
+  isFollowing: boolean;
+  wins: number;
+  totalScore: number;
+  isSelf: boolean;
+};
+
+export type ApiDailyStatus = {
+  day: string;
+  todayRecord: {
+    day: string;
+    score: number;
+    accuracy: number;
+    elapsed_ms: number;
+    rounds: number;
+    completed_at: string;
+  } | null;
+  completedDays: string[];
+  protectedDays: string[];
+  leaderboard: {
+    id: string;
+    username: string;
+    display_name: string;
+    avatar: AvatarSlug;
+    level: number;
+    score: number;
+    accuracy: number;
+    elapsedMs: number;
+    rank: number;
+  }[];
+};
+
+export type ApiShopItem = {
+  id: string;
+  kind: 'perk' | 'banner' | 'pet';
+  name: string;
+  description: string;
+  price: number;
+  consumable: boolean;
+  tone: string;
+  icon: string;
+  sort_order: number;
+};
+
+export type ApiShopState = {
+  catalog: ApiShopItem[];
+  inventory: Record<string, number>;
+  cosmetics: ApiCosmetics;
+  coins: number;
+};
+
+export type ApiFeedComment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: string;
+  display_name: string;
+};
+
+export type ApiFeedPost = {
+  id: string;
+  title: string;
+  caption: string;
+  tag: string;
+  value: string;
+  unit: string;
+  tone: string;
+  createdAt: string;
+  author: {
+    id: string;
+    username: string;
+    display_name: string;
+    avatar: AvatarSlug;
+    level: number;
+    pet: string;
+  };
+  likes: number;
+  liked: boolean;
+  saved: boolean;
+  following: boolean;
+  comments: ApiFeedComment[];
+};
+
+export type ApiAchievement = {
+  kind: string;
+  earnedAt: string;
 };
 
 export type ApiNotification = {
@@ -158,8 +284,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Always same-origin so the backend URL stays behind the dev/edge proxy. */
-export const GOOGLE_AUTH_URL = '/api/auth/google';
+/**
+ * Same-origin on web so the backend URL stays behind the dev/edge proxy.
+ * Bundled Capacitor Android/iOS builds set VITE_API_BASE_URL to the deployed HTTPS origin.
+ */
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+export const GOOGLE_AUTH_URL = `${API_BASE}/api/auth/google`;
 
 type ApiEnvelope<T> = { data: T } | { error: string };
 
@@ -169,10 +299,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${API_BASE}/api${path}`, {
     ...init,
     headers,
-    credentials: 'same-origin',
+    credentials: API_BASE ? 'include' : 'same-origin',
   });
 
   let payload: ApiEnvelope<T> | null = null;
@@ -219,9 +349,18 @@ export const api = {
     get<PracticeQuestion[]>(`/practice?${qs({ game, difficulty })}`, signal),
   me: (signal?: AbortSignal) => get<PlayerSnapshot>('/me', signal),
   saveProfile: (input: SaveProfileInput) => post<ApiProfile>('/profile', input),
+  setStreakGoal: (goal: number) => post<PlayerSnapshot>('/streak-goal', { goal }),
+  activateStreakShield: (day?: string) =>
+    post<PlayerSnapshot>('/streak-shield', day ? { day } : {}),
   logout: () => post<null>('/auth/logout', {}),
   findPlayer: (username: string, signal?: AbortSignal) =>
     get<PublicPlayer[]>(`/players?${qs({ username })}`, signal),
+  searchPlayers: (q: string, signal?: AbortSignal) =>
+    get<PublicPlayer[]>(`/players?${qs({ q })}`, signal),
+  leaderboard: (range: 'daily' | 'weekly' | 'all', game?: GameId, signal?: AbortSignal) =>
+    get<ApiLeaderboardEntry[]>(`/leaderboard?${qs(game ? { range, game } : { range })}`, signal),
+  publicProfile: (username: string, signal?: AbortSignal) =>
+    get<ApiPublicProfile>(`/profiles?${qs({ username })}`, signal),
   startRound: (input: StartGameInput) => post<ApiRound>('/rounds/start', input),
   submitRound: (roundId: string, answer: RoundAnswer) =>
     post<ApiRound>('/rounds/submit', { roundId, answer }),
@@ -235,4 +374,151 @@ export const api = {
   notifications: (signal?: AbortSignal) => get<ApiNotification[]>('/notifications', signal),
   markNotificationRead: (id: string) => post<null>('/notifications/read', { id }),
   wallet: (signal?: AbortSignal) => get<ApiLedgerEntry[]>('/wallet', signal),
+  dailyStatus: (day?: string, signal?: AbortSignal) =>
+    get<ApiDailyStatus>(day ? `/daily?${qs({ day })}` : '/daily', signal),
+  completeDailyRun: (input: {
+    day: string;
+    score: number;
+    accuracy: number;
+    elapsedMs: number;
+    rounds: number;
+  }) => post<ApiDailyStatus['todayRecord']>('/daily/complete', input),
+  completeBoss: (score: number, requestId: string) =>
+    post<PlayerSnapshot>('/boss/complete', { score, requestId }),
+  shop: (signal?: AbortSignal) => get<ApiShopState>('/shop', signal),
+  purchaseItem: (itemId: string, requestId: string) =>
+    post<ApiShopState>('/shop/purchase', { itemId, requestId }),
+  equipCosmetic: (input: {
+    banner?: string | null;
+    customBanner?: CustomBannerConfig | null;
+    pet?: string | null;
+  }) => post<ApiShopState>('/shop/equip', input),
+  achievements: (signal?: AbortSignal) => get<ApiAchievement[]>('/achievements', signal),
+  toggleFollow: (username: string) =>
+    post<{ following: boolean; followers: number }>('/social/follow', { username }),
+  feed: (tab: 'all' | 'following' | 'saved', signal?: AbortSignal) =>
+    get<ApiFeedPost[]>(`/feed?${qs({ tab })}`, signal),
+  createPost: (input: {
+    title: string;
+    caption?: string;
+    tag?: string;
+    value?: string;
+    unit?: string;
+    tone?: string;
+  }) => post<ApiFeedPost>('/feed/post', input),
+  toggleLike: (postId: string) => post<{ liked: boolean; likes: number }>('/feed/like', { postId }),
+  toggleSave: (postId: string) => post<{ saved: boolean }>('/feed/save', { postId }),
+  addComment: (postId: string, body: string) =>
+    post<ApiFeedComment>('/feed/comment', { postId, body }),
+  getPreferences: (signal?: AbortSignal) => get<Record<string, unknown>>('/preferences', signal),
+  savePreferences: (data: Record<string, unknown>) =>
+    post<Record<string, unknown>>('/preferences', data),
+  listTraps: (tab: 'all' | 'following' | 'bounty', signal?: AbortSignal) =>
+    get<ApiBrainTrap[]>(`/traps?${qs({ tab })}`, signal),
+  createTrap: (input: CreateBrainTrapInput) => post<ApiBrainTrap>('/traps', input),
+  attemptTrap: (trapId: string, answer: string | number | number[], elapsedMs: number) =>
+    post<ApiTrapAttemptResult>('/traps/attempt', { trapId, answer, elapsedMs }),
+  listRooms: (signal?: AbortSignal) => get<ApiRaceRoom[]>('/rooms', signal),
+  roomDetail: (id: string, signal?: AbortSignal) =>
+    get<ApiRaceRoom>(`/rooms?${qs({ id })}`, signal),
+  createRoom: (totalGames = 30) => post<ApiRaceRoom>('/rooms', { totalGames }),
+  joinRoom: (code: string) => post<ApiRaceRoom>('/rooms/join', { code }),
+  startRoom: (roomId: string) => post<ApiRaceRoom>('/rooms/start', { roomId }),
+  leaveRoom: (roomId: string) => post<ApiRaceRoom>('/rooms/leave', { roomId }),
+  updateRoomProgress: (input: {
+    roomId: string;
+    progress: number;
+    correct: number;
+    score: number;
+    elapsedMs: number;
+    finished: boolean;
+  }) => post<ApiRaceRoom>('/rooms/progress', input),
+};
+
+export type BrainTrapKind = 'math' | 'odd' | 'visual';
+
+export type ApiBrainTrap = {
+  id: string;
+  kind: BrainTrapKind;
+  title: string;
+  prompt: string;
+  payload: {
+    display?: string;
+    options?: string[];
+    tiles?: string[];
+    columns?: number;
+    revealMs?: number;
+  };
+  timeLimitMs: number;
+  bountyPool: number;
+  bountyRemaining: number;
+  maxWinners: number;
+  winnerCount: number;
+  playCount: number;
+  createdAt: string;
+  isMine?: boolean;
+  author?: {
+    id: string;
+    username: string;
+    display_name: string;
+    avatar: AvatarSlug;
+    level: number;
+    pet: string;
+  };
+  myAttempt?: {
+    correct: boolean;
+    elapsedMs: number;
+    bountyWon: number;
+    correctAnswer: string | number | number[];
+  } | null;
+};
+
+export type CreateBrainTrapInput = {
+  kind: BrainTrapKind;
+  title: string;
+  prompt: string;
+  payload: Record<string, unknown>;
+  answer: string | number | number[];
+  timeLimitMs: number;
+  bountyPool: number;
+  maxWinners: number;
+};
+
+export type ApiTrapAttemptResult = {
+  trapId: string;
+  correct: boolean;
+  elapsedMs: number;
+  bountyWon: number;
+  xpWon: number;
+  winnerCount: number;
+  bountyRemaining: number;
+  correctAnswer: string | number | number[];
+};
+
+export type ApiRaceRoomPlayer = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: AvatarSlug;
+  pet: string;
+  progress: number;
+  correctCount: number;
+  score: number;
+  elapsedMs: number;
+  finishedAt: string | null;
+};
+
+export type ApiRaceRoom = {
+  id: string;
+  code: string;
+  hostId: string;
+  status: 'waiting' | 'active' | 'finished' | 'cancelled';
+  totalGames: number;
+  maxPlayers: number;
+  seed: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  winnerId: string | null;
+  createdAt: string;
+  players: ApiRaceRoomPlayer[];
 };

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { games } from '../src/games/catalog.ts';
 import {
   calculateScore,
+  DAILY_CATEGORY_COUNT,
+  DAILY_COUNT,
+  dailyCategories,
   dailyChallenges,
   difficultyFor,
   fingerprint,
@@ -20,7 +23,7 @@ import {
   shieldDay,
   useItem,
 } from '../src/state/economy.ts';
-import { demoProfile, initialState } from '../src/state/mock.ts';
+import { demoProfile, initialState, levelFor } from '../src/state/mock.ts';
 import { dayKey, shiftDay } from '../src/utils/date.ts';
 
 test('all generators validate their puzzle and produce consistent choices', () => {
@@ -85,13 +88,17 @@ test('games scale harder as player level increases', () => {
 });
 test('daily set is deterministic and pays each reward once', () => {
   const day = dayKey();
+  const cats = dailyCategories(day);
   const rounds = dailyChallenges(day);
+  assert.equal(cats.length, DAILY_CATEGORY_COUNT);
+  assert.equal(new Set(cats).size, DAILY_CATEGORY_COUNT);
+  assert.equal(rounds.length, DAILY_COUNT);
   assert.deepEqual(rounds, dailyChallenges(day));
-  assert.equal(new Set(rounds.map((c) => c.game)).size, 3);
   let state = initialState(demoProfile, false);
   for (const round of rounds)
     state = recordCompletion(state, round, round.answer, 1, 3000, 'daily', day).state;
-  assert.equal(state.coins, 40);
+  const levelBonuses = Math.max(0, levelFor(state.xp) - 1) * 50;
+  assert.equal(state.coins, DAILY_COUNT * 5 + 25 + levelBonuses);
   assert.equal(state.daily[day].accuracy, 100);
   assert.equal(currentStreak(state, day), 1);
   assert.equal(
@@ -103,6 +110,30 @@ test('daily set is deterministic and pays each reward once', () => {
     recordCompletion(state, expired, expired.answer, 1, 3000, 'daily', day).state,
     state,
   );
+});
+
+test('math generator produces multi-step +/-, roots, cubes, division, and sum of squares', () => {
+  const prompts = new Set<string>();
+  for (let i = 0; i < 300; i++) {
+    const ch = generate('math', 2, 'math-variety:' + i);
+    prompts.add(ch.prompt);
+    assert.ok(validate(ch, ch.answer));
+    if (ch.prompt === 'Find the sum of squares') {
+      assert.match(ch.display, /^\d+² \+ \d+²$/);
+      assert.match(ch.hint, /Shortcut:/);
+    }
+  }
+  for (const expected of [
+    'Multiply the numbers',
+    'Divide evenly',
+    'Calculate the square',
+    'Find the square root',
+    'Calculate the cube',
+    'Find the cube root',
+    'Find the sum of squares',
+  ]) {
+    assert.ok(prompts.has(expected), `missing math archetype: ${expected}`);
+  }
 });
 test('streak shields apply only to an eligible gap and consume inventory once', () => {
   const today = dayKey();
@@ -122,17 +153,17 @@ test('streak shields apply only to an eligible gap and consume inventory once', 
 test('purchases, level rewards and duel rewards use idempotent transactions', () => {
   let state = initialState(demoProfile, false);
   assert.equal(buy(state, 'profile', 'test'), state);
-  state = { ...state, coins: 200, xp: 230 };
+  state = { ...state, coins: 200, xp: 190 };
   state = buy(state, 'profile', 'buy:1');
-  assert.equal(state.coins, 125);
+  assert.equal(state.coins, 50);
   assert.equal(buy(state, 'profile', 'buy:1'), state);
   state = useItem(state, 'profile');
   assert.ok(state.activeRewards.includes('profile'));
   const challenge = generate('math', 2, 'duel');
   state = recordCompletion(state, challenge, challenge.answer, 1, 3100, 'duel').state;
-  assert.equal(state.coins, 175);
+  assert.equal(state.coins, 100);
   state = finishDuel(state, challenge.id, true);
-  assert.equal(state.coins, 195);
+  assert.equal(state.coins, 120);
   assert.equal(finishDuel(state, challenge.id, true), state);
 });
 

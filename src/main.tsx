@@ -199,7 +199,7 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <AppError>
     <QueryClientProvider client={queryClient}>
-      <HashRouter>
+      <HashRouter useTransitions={false}>
         <AppNavigation>
           <StateProvider>
             <App />

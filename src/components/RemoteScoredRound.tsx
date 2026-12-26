@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, RotateCw, SkipForward, X, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { gameInfo, type GameId } from '../games/catalog';
-import { difficultyName, type Difficulty } from '../games/engine';
+import { difficultyName, questionSizeClass, type Difficulty } from '../games/engine';
 import { ApiError, type ApiRound, type RoundAnswer } from '../services/api';
 import { useStartRoundMutation, useSubmitRoundMutation } from '../services/queries';
-import { native, playFeedbackSound } from '../services/native';
+import { native } from '../services/native';
+import { playSound } from '../services/sound';
 import { useStore } from '../state/store';
 import { Coin } from './ui';
 
@@ -38,6 +39,7 @@ export function RemoteScoredRound({
 
   const [round, setRound] = useState<ApiRound | null>(null);
   const [submittedAnswer, setSubmittedAnswer] = useState<RoundAnswer | null>(null);
+  const [answerGame, setAnswerGame] = useState<GameId>(game);
   const [error, setError] = useState('');
   const [exhausted, setExhausted] = useState(false);
 
@@ -49,6 +51,8 @@ export function RemoteScoredRound({
   const [matchedPairs, setMatchedPairs] = useState<number[]>([]);
   const [reaction, setReaction] = useState<'idle' | 'wait' | 'go'>('idle');
   const [feedback, setFeedback] = useState('');
+  const [visualSecondsLeft, setVisualSecondsLeft] = useState(15);
+  const [visualTimedOut, setVisualTimedOut] = useState(false);
   const reactedAt = useRef(0);
   const pairTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -65,6 +69,8 @@ export function RemoteScoredRound({
     setMatchedPairs([]);
     setReaction('idle');
     setFeedback('');
+    setVisualSecondsLeft(15);
+    setVisualTimedOut(false);
   }
 
   function loadRound(fresh = false) {
@@ -81,6 +87,7 @@ export function RemoteScoredRound({
       {
         onSuccess: (data) => {
           setRound(data);
+          if (data.question?.game) setAnswerGame(data.question.game);
           resetInteractive();
         },
         onError: (err) => {
@@ -110,6 +117,34 @@ export function RemoteScoredRound({
     return () => clearTimeout(timeout);
   }, [active, memory, q?.revealMs, reveal]);
 
+  // 15-second solve timer for Visual Memory after tiles hide.
+  useEffect(() => {
+    if (
+      !active ||
+      q?.game !== 'visual' ||
+      reveal ||
+      submittedAnswer !== null ||
+      round?.correct !== null ||
+      visualTimedOut
+    ) {
+      return;
+    }
+    const deadline = Date.now() + 15_000;
+    setVisualSecondsLeft(15);
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setVisualSecondsLeft(remaining);
+      if (remaining === 0) {
+        clearInterval(interval);
+        setVisualTimedOut(true);
+        playSound('timeout', state.preferences.sound);
+        if (state.preferences.haptics) native.feedback('error');
+      }
+    }, 100);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, q?.game, reveal, submittedAnswer, round?.correct, visualTimedOut]);
+
   // Reaction green-signal timer.
   useEffect(() => {
     if (!active || q?.game !== 'reaction' || reaction !== 'wait' || !q.revealMs) return;
@@ -124,7 +159,7 @@ export function RemoteScoredRound({
 
   function vibrate(ok: boolean) {
     if (state.preferences.haptics) native.feedback(ok ? 'success' : 'error');
-    if (state.preferences.sound) playFeedbackSound(ok);
+    playSound(ok ? 'correct' : 'wrong', state.preferences.sound);
   }
 
   function submit(answer: RoundAnswer) {
@@ -180,6 +215,7 @@ export function RemoteScoredRound({
       const nextPairs = [...matchedPairs, first, index];
       setMatchedPairs(nextPairs);
       setOpenCards([]);
+      playSound('match', state.preferences.sound);
       if (nextPairs.length === q.tiles.length) submit(nextPairs.length / 2);
       return;
     }
@@ -236,6 +272,17 @@ export function RemoteScoredRound({
           <p>
             {round.score ?? 0} points · {Math.max(0.1, (round.elapsedMs ?? 0) / 1000).toFixed(1)}s
           </p>
+          {!round.correct && round.correctAnswer !== undefined && round.correctAnswer !== null && (
+            <p className="pill" role="status">
+              {answerGame === 'visual' && Array.isArray(round.correctAnswer)
+                ? `Lit tiles: ${round.correctAnswer.map((idx) => idx + 1).join(', ')}`
+                : answerGame === 'odd' && typeof round.correctAnswer === 'number'
+                  ? `Odd symbol was tile #${round.correctAnswer + 1}`
+                  : answerGame === 'reaction' && typeof round.correctAnswer === 'number'
+                    ? `Target: under ${round.correctAnswer} ms`
+                    : `Correct answer: ${String(round.correctAnswer)}`}
+            </p>
+          )}
           {round.correct && (
             <div className="earnings">
               <span>
@@ -294,16 +341,7 @@ export function RemoteScoredRound({
                     initial={{ opacity: 0.5, scale: 0.97 }}
                     animate={{ opacity: active ? 1 : 0.6, scale: active ? 1 : 0.97 }}
                     transition={{ duration: 0.2 }}
-                    className={
-                      'question ' +
-                      (q.game === 'logic' ||
-                      q.game === 'advanced' ||
-                      q.game === 'word' ||
-                      q.game === 'trivia'
-                        ? 'question-sentence'
-                        : '') +
-                      (q.game === 'pattern' ? ' question-sequence' : '')
-                    }
+                    className={'question ' + questionSizeClass(q.game, q.display)}
                     style={q.ink ? { color: q.ink } : undefined}
                   >
                     {q.display}
@@ -326,8 +364,27 @@ export function RemoteScoredRound({
               {q.game === 'visual' && q.tiles && (
                 <>
                   <p className="game-instruction">
-                    {reveal ? 'Get a good look…' : 'Tap the tiles you saw light up.'}
+                    {reveal
+                      ? 'Get a good look…'
+                      : visualTimedOut
+                        ? 'Time’s up!'
+                        : 'Tap the tiles you saw light up.'}
                   </p>
+                  {!reveal && !visualTimedOut && (
+                    <div className="memory-timer" role="timer" aria-live="off">
+                      <div
+                        className={'memory-timer-meta ' + (visualSecondsLeft <= 5 ? 'urgent' : '')}
+                      >
+                        <span>Time left</span>
+                        <span>{visualSecondsLeft}s</span>
+                      </div>
+                      <div
+                        className={'memory-timer-track ' + (visualSecondsLeft <= 5 ? 'urgent' : '')}
+                      >
+                        <span style={{ width: `${(visualSecondsLeft / 15) * 100}%` }} />
+                      </div>
+                    </div>
+                  )}
                   <div
                     className="tile-grid"
                     style={{ gridTemplateColumns: `repeat(${q.columns ?? 3}, 1fr)` }}
@@ -342,12 +399,12 @@ export function RemoteScoredRound({
                             : '')
                         }
                         aria-label={`Tile ${idx + 1}`}
-                        disabled={reveal || !active || lockedPending}
+                        disabled={reveal || visualTimedOut || !active || lockedPending}
                         onClick={() => toggleTile(idx)}
                       />
                     ))}
                   </div>
-                  {!reveal && (
+                  {!reveal && !visualTimedOut && (
                     <button
                       className="button primary"
                       disabled={!selectedTiles.length || !active || lockedPending}
@@ -355,6 +412,18 @@ export function RemoteScoredRound({
                     >
                       Check tiles
                     </button>
+                  )}
+                  {visualTimedOut && (
+                    <div className="result-actions">
+                      {next && (
+                        <button className="button primary" onClick={next}>
+                          Next challenge <ArrowRight size={16} />
+                        </button>
+                      )}
+                      <button className="button soft" onClick={() => loadRound(true)}>
+                        <RotateCw size={15} /> New round
+                      </button>
+                    </div>
                   )}
                 </>
               )}
