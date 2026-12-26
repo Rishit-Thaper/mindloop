@@ -9,14 +9,26 @@ export async function GET(request: NextRequest) {
     const origin = isNative
       ? request.nextUrl.origin
       : (process.env.MINDLOOP_API_ORIGIN ?? request.nextUrl.origin);
+    // Keep the callback URL free of extra query params so Supabase exact-match allowlists succeed.
     const callback = new URL('/api/auth/callback', origin);
-    if (isNative) callback.searchParams.set('platform', 'native');
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: callback.toString() },
     });
     if (error || !data.url) return failure(503, 'Google sign-in is temporarily unavailable.');
-    return NextResponse.redirect(data.url);
+    const response = NextResponse.redirect(data.url);
+    if (isNative) {
+      response.cookies.set('mindloop_oauth_native', '1', {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 600,
+        path: '/',
+      });
+    } else {
+      response.cookies.delete('mindloop_oauth_native');
+    }
+    return response;
   } catch (error) {
     return handleError(error);
   }

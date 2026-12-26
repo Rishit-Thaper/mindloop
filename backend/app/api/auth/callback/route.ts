@@ -4,7 +4,9 @@ import { failure, handleError } from '../../../../lib/response';
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code');
-  const isNative = request.nextUrl.searchParams.get('platform') === 'native';
+  const isNative =
+    request.nextUrl.searchParams.get('platform') === 'native' ||
+    request.cookies.get('mindloop_oauth_native')?.value === '1';
   if (!code) return failure(400, 'Google sign-in was cancelled or could not be completed.');
   try {
     const client = await database();
@@ -17,7 +19,9 @@ export async function GET(request: NextRequest) {
         access_token: data.session.access_token,
         refresh_token: data.session.refresh_token,
       }).toString();
-      return NextResponse.redirect(`com.mindloop.app://auth#${hash}`);
+      const response = NextResponse.redirect(`com.mindloop.app://auth#${hash}`);
+      response.cookies.delete('mindloop_oauth_native');
+      return response;
     }
     const returnUrl =
       process.env.MINDLOOP_AUTH_RETURN_URL ?? new URL('/api/me', request.nextUrl.origin);
