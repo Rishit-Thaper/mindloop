@@ -382,9 +382,31 @@ export function Interruptions() {
   const [app, setApp] = useState(p.apps[0] ?? 'Instagram');
   const [wait, setWait] = useState(0);
   const [issue, setIssue] = useState('');
+  const [perms, setPerms] = useState({ usageStats: false, overlay: false, monitoring: false });
   const navigate = useNavigate();
-  const save = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
-    update((s) => ({ ...s, preferences: { ...s.preferences, [key]: value } }));
+  const save = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
+    const next = update((s) => ({ ...s, preferences: { ...s.preferences, [key]: value } }));
+    if (key === 'monitor' || key === 'apps' || key === 'snooze') {
+      void native.configureBlocker(
+        next.preferences.monitor,
+        next.preferences.apps,
+        next.preferences.snooze,
+      );
+    }
+  };
+  useEffect(() => {
+    if (!native.isNative) return;
+    const refresh = () => {
+      void native.getBlockerPermissions().then(setPerms);
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   useEffect(() => {
     if (!wait) return;
     const timer = setTimeout(() => setWait((w) => w - 1), 1000);
@@ -404,16 +426,36 @@ export function Interruptions() {
   async function enable(value: boolean) {
     setIssue('');
     try {
-      save('monitor', value && (await native.requestMonitoringPermission()));
+      if (!value) {
+        save('monitor', false);
+        return;
+      }
+      if (native.isNative) {
+        const currentPerms = await native.getBlockerPermissions();
+        setPerms(currentPerms);
+        if (!currentPerms.usageStats) {
+          setIssue('Enable Usage access for MindLoop in Android Settings, then come back.');
+          await native.requestUsageStatsPermission();
+          return;
+        }
+        save('monitor', true);
+        toast('MindLoop Guard is active!');
+        return;
+      }
+      save('monitor', await native.requestMonitoringPermission());
     } catch {
-      setIssue('The permission preview could not start. Try again.');
+      setIssue('Could not start app monitoring. Try again.');
     }
   }
   return (
     <div className="page narrow">
       <Header
         title="Smart interruptions"
-        sub="A simulated pause before opening a distracting app."
+        sub={
+          native.isNative
+            ? 'Pause distracting apps and choose to play MindLoop or close them.'
+            : 'A simulated pause before opening a distracting app.'
+        }
         back="/settings"
       />
       <section className="panel block simulator-banner">
@@ -421,17 +463,51 @@ export function Interruptions() {
           <Smartphone size={23} />
         </span>
         <div>
-          <h2>Web simulation</h2>
+          <h2>{native.isNative ? 'Android Focus Guard' : 'Web simulation'}</h2>
           <p>
-            MindLoop cannot detect or interrupt apps from the web. An eventual native app would ask
-            for optional permissions.
+            {native.isNative
+              ? 'When you open a selected distracting app, MindLoop pauses it and lets you either play a quick game or close the app.'
+              : 'MindLoop cannot detect or interrupt apps from the web. Install the Android app to enable real blocking.'}
           </p>
         </div>
       </section>
+      {native.isNative && (
+        <section className="panel block form-stack">
+          <h2>Android permissions</h2>
+          <div className="toggle-row">
+            <div>
+              <strong>Usage access</strong>
+              <small>
+                {perms.usageStats ? 'Granted' : 'Required to detect when blocked apps open'}
+              </small>
+            </div>
+            <button
+              className={'button compact ' + (perms.usageStats ? 'soft' : 'primary')}
+              onClick={() => void native.requestUsageStatsPermission()}
+            >
+              {perms.usageStats ? 'Allowed' : 'Allow'}
+            </button>
+          </div>
+          <div className="toggle-row">
+            <div>
+              <strong>Display over other apps</strong>
+              <small>
+                {perms.overlay ? 'Granted' : 'Recommended so the pause screen pops up reliably'}
+              </small>
+            </div>
+            <button
+              className={'button compact ' + (perms.overlay ? 'soft' : 'primary')}
+              onClick={() => void native.requestOverlayPermission()}
+            >
+              {perms.overlay ? 'Allowed' : 'Allow'}
+            </button>
+          </div>
+        </section>
+      )}
       <section className="panel block">
         <h2>Monitoring</h2>
         <Toggle
-          label="Enable simulated monitoring"
+          label={native.isNative ? 'Enable MindLoop Guard' : 'Enable simulated monitoring'}
           value={p.monitor}
           onChange={(v) => void enable(v)}
         />

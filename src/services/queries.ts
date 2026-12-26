@@ -517,13 +517,17 @@ export function useSubmitRoundMutation() {
         client.setQueryData(key, data);
       });
     },
-    onSettled: () => {
+    onSettled: (result) => {
+      // Only refetch player totals immediately; mark secondary views stale so they
+      // refresh lazily when opened instead of firing 6 parallel requests after every tap.
       void client.invalidateQueries({ queryKey: queryKeys.me });
-      void client.invalidateQueries({ queryKey: queryKeys.wallet });
-      void client.invalidateQueries({ queryKey: queryKeys.competitions });
-      void client.invalidateQueries({ queryKey: queryKeys.notifications });
-      void client.invalidateQueries({ queryKey: ['leaderboard'] });
-      void client.invalidateQueries({ queryKey: queryKeys.achievements });
+      void client.invalidateQueries({ queryKey: queryKeys.competitions, refetchType: 'none' });
+      void client.invalidateQueries({ queryKey: queryKeys.notifications, refetchType: 'none' });
+      if (result?.correct) {
+        void client.invalidateQueries({ queryKey: queryKeys.wallet, refetchType: 'none' });
+        void client.invalidateQueries({ queryKey: ['leaderboard'], refetchType: 'none' });
+        void client.invalidateQueries({ queryKey: queryKeys.achievements, refetchType: 'none' });
+      }
     },
   });
 }

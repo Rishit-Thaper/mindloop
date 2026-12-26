@@ -1,14 +1,47 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
+
+export type BlockerPermissions = {
+  usageStats: boolean;
+  overlay: boolean;
+  monitoring: boolean;
+};
+
+export type AppUsageEntry = {
+  app: string;
+  packageName: string;
+  minutes: number;
+};
+
+type AppBlockerPluginInterface = {
+  getPermissions(): Promise<BlockerPermissions>;
+  requestUsageStatsPermission(): Promise<{ granted: boolean }>;
+  requestOverlayPermission(): Promise<{ granted: boolean }>;
+  configure(options: { enabled: boolean; apps: string[]; snoozeUntil?: number }): Promise<{
+    enabled: boolean;
+    usageStats: boolean;
+    overlay: boolean;
+  }>;
+  snooze(options: { minutes: number }): Promise<void>;
+  getTodayUsage(): Promise<{ granted: boolean; apps: AppUsageEntry[] }>;
+};
+
+const AppBlocker = registerPlugin<AppBlockerPluginInterface>('AppBlocker');
 
 export type InterruptionPreview = { app: string; requestedAt: number };
 export interface NativeIntegration {
   readonly simulated: boolean;
   readonly isNative: boolean;
   requestMonitoringPermission(): Promise<boolean>;
+  getBlockerPermissions(): Promise<BlockerPermissions>;
+  requestUsageStatsPermission(): Promise<boolean>;
+  requestOverlayPermission(): Promise<boolean>;
+  configureBlocker(enabled: boolean, apps: string[], snoozeUntil?: number): Promise<void>;
+  snoozeBlocker(minutes: number): Promise<void>;
+  getTodayUsage(): Promise<{ granted: boolean; apps: AppUsageEntry[] }>;
   previewInterruption(app: string): InterruptionPreview;
   feedback(event: 'success' | 'error' | 'tap'): void;
   openAuthUrl(url: string): Promise<void>;
@@ -22,7 +55,55 @@ export const native: NativeIntegration = {
   simulated: !isNative,
   isNative,
   async requestMonitoringPermission() {
+    if (!isNative) return true;
+    const perms = await AppBlocker.getPermissions();
+    if (!perms.usageStats) {
+      await AppBlocker.requestUsageStatsPermission();
+      return false;
+    }
     return true;
+  },
+  async getBlockerPermissions() {
+    if (!isNative) return { usageStats: false, overlay: false, monitoring: false };
+    try {
+      return await AppBlocker.getPermissions();
+    } catch {
+      return { usageStats: false, overlay: false, monitoring: false };
+    }
+  },
+  async requestUsageStatsPermission() {
+    if (!isNative) return false;
+    const res = await AppBlocker.requestUsageStatsPermission();
+    return res.granted;
+  },
+  async requestOverlayPermission() {
+    if (!isNative) return false;
+    const res = await AppBlocker.requestOverlayPermission();
+    return res.granted;
+  },
+  async configureBlocker(enabled, apps, snoozeUntil) {
+    if (!isNative) return;
+    try {
+      await AppBlocker.configure({ enabled, apps, snoozeUntil });
+    } catch {
+      /* plugin unavailable on web */
+    }
+  },
+  async snoozeBlocker(minutes) {
+    if (!isNative) return;
+    try {
+      await AppBlocker.snooze({ minutes });
+    } catch {
+      /* optional */
+    }
+  },
+  async getTodayUsage() {
+    if (!isNative) return { granted: false, apps: [] };
+    try {
+      return await AppBlocker.getTodayUsage();
+    } catch {
+      return { granted: false, apps: [] };
+    }
   },
   previewInterruption(app) {
     return { app, requestedAt: Date.now() };

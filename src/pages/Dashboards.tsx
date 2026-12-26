@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppLink as Link } from '../navigation/AppNavigation';
 import { Activity, Brain, Clock3, Leaf, Smartphone, Target, Timer } from 'lucide-react';
 import { Bar, Header } from '../components/ui';
 import { categories, gameInfo } from '../games/catalog';
+import { native, type AppUsageEntry } from '../services/native';
 import { useStore } from '../state/store';
 import { dayKey, shiftDay, shortDate } from '../utils/date';
 function Chart({
@@ -160,6 +161,20 @@ export function Performance() {
 }
 export function Wellbeing() {
   const { state } = useStore();
+  const [usageGranted, setUsageGranted] = useState(false);
+  const [phoneUsage, setPhoneUsage] = useState<AppUsageEntry[]>([]);
+  useEffect(() => {
+    if (!native.isNative) return;
+    const load = () => {
+      void native.getTodayUsage().then((res) => {
+        setUsageGranted(res.granted);
+        setPhoneUsage([...res.apps].sort((a, b) => b.minutes - a.minutes));
+      });
+    };
+    load();
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
+  }, []);
   const now = dayKey(),
     plays = state.decisions.filter((d) => d.action === 'play'),
     days = Array.from({ length: 7 }, (_, i) => shiftDay(now, i - 6));
@@ -199,6 +214,41 @@ export function Wellbeing() {
           Smart interruptions
         </Link>
       </div>
+      {native.isNative && (
+        <section className="panel block">
+          <div className="section-head">
+            <h2>Phone screen time today</h2>
+            {!usageGranted && (
+              <button
+                className="button primary compact"
+                onClick={() => void native.requestUsageStatsPermission()}
+              >
+                Allow Usage access
+              </button>
+            )}
+          </div>
+          {!usageGranted ? (
+            <p className="muted">
+              Grant Usage access so MindLoop can track distracting apps and pause them when opened.
+            </p>
+          ) : phoneUsage.length ? (
+            phoneUsage.map((entry) => (
+              <div className="data-row" key={entry.packageName}>
+                <span className="icon-tile violet">
+                  <Smartphone size={18} />
+                </span>
+                <span>
+                  <strong>{entry.app}</strong>
+                  <small>{entry.packageName}</small>
+                </span>
+                <b>{entry.minutes}m</b>
+              </div>
+            ))
+          ) : (
+            <p className="muted">No tracked distracting app usage recorded today yet.</p>
+          )}
+        </section>
+      )}
       <div className="stat-grid panel block headline-stats">
         <div>
           <Clock3 size={22} />

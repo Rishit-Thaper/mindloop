@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { setNativeAuthToken, type PlayerSnapshot } from '../services/api';
+import { api, setNativeAuthToken, type PlayerSnapshot } from '../services/api';
 import { native } from '../services/native';
 import { queryClient, queryKeys, useMeQuery } from '../services/queries';
 import { openAccount, repository } from '../services/repository';
@@ -29,6 +29,7 @@ const Store = createContext<{
   access: ReturnType<typeof accessFor>;
   remoteSnapshot: PlayerSnapshot | null;
   remoteReady: boolean;
+  remotePrefsReady: boolean;
   isRemoteMember: boolean;
   isRemotePendingSetup: boolean;
   syncRemoteSnapshot: (snapshot: PlayerSnapshot) => void;
@@ -91,6 +92,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     goal: number;
   } | null>(null);
   const [remoteSnapshot, setRemoteSnapshot] = useState<PlayerSnapshot | null>(null);
+  const [hydratedPrefsFor, setHydratedPrefsFor] = useState<string | null>(null);
   const lastRemoteLevel = useRef<number | null>(null);
   const lastRemoteStreak = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -196,6 +198,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     setLevelUp(null);
     if (!isRemoteAccountId(id)) {
       setRemoteSnapshot(null);
+      setHydratedPrefsFor(null);
       lastRemoteLevel.current = null;
       lastRemoteStreak.current = null;
     }
@@ -253,6 +256,67 @@ export function StateProvider({ children }: { children: ReactNode }) {
     remoteSnapshot.profile === null &&
     state.profile.id === REMOTE_PENDING_ID;
 
+  // Hydrate server-saved onboarding, favoriteCategories, and UI preferences on login
+  // so existing users on a new device or fresh APK are never sent back to onboarding.
+  useEffect(() => {
+    if (!isRemoteMember) return;
+    const accountId = state.profile.id;
+    if (hydratedPrefsFor === accountId) return;
+    let cancelled = false;
+    void api
+      .getPreferences()
+      .then((prefs) => {
+        if (cancelled || !prefs || typeof prefs !== 'object') return;
+        const serverOnboarding =
+          prefs.onboarding && typeof prefs.onboarding === 'object'
+            ? (prefs.onboarding as State['onboarding'])
+            : undefined;
+        const serverCategories = Array.isArray(prefs.favoriteCategories)
+          ? (prefs.favoriteCategories as State['favoriteCategories'])
+          : undefined;
+        const base = current.current;
+        const next: State = {
+          ...base,
+          onboarding: serverOnboarding ?? base.onboarding,
+          favoriteCategories: serverCategories ?? base.favoriteCategories,
+          preferences: {
+            ...base.preferences,
+            ...(typeof prefs.theme === 'string'
+              ? { theme: prefs.theme as State['preferences']['theme'] }
+              : {}),
+            ...(typeof prefs.sound === 'boolean' ? { sound: prefs.sound } : {}),
+            ...(typeof prefs.haptics === 'boolean' ? { haptics: prefs.haptics } : {}),
+            ...(typeof prefs.reduced === 'boolean' ? { reduced: prefs.reduced } : {}),
+            ...(typeof prefs.privateProfile === 'boolean'
+              ? { privateProfile: prefs.privateProfile }
+              : {}),
+            ...(prefs.notifications && typeof prefs.notifications === 'object'
+              ? {
+                  notifications: {
+                    ...base.preferences.notifications,
+                    ...(prefs.notifications as State['preferences']['notifications']),
+                  },
+                }
+              : {}),
+          },
+        };
+        current.current = next;
+        setState(next);
+        repository.save(next.profile.id, next);
+      })
+      .catch(() => {
+        /* keep local defaults if preferences fail to load */
+      })
+      .finally(() => {
+        if (!cancelled) setHydratedPrefsFor(accountId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isRemoteMember, state.profile.id, hydratedPrefsFor]);
+
+  const remotePrefsReady = !isRemoteMember || hydratedPrefsFor === state.profile.id;
+
   return (
     <Store.Provider
       value={{
@@ -260,6 +324,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
         access: accessFor(state.profile.id),
         remoteSnapshot,
         remoteReady,
+        remotePrefsReady,
         isRemoteMember,
         isRemotePendingSetup,
         syncRemoteSnapshot,

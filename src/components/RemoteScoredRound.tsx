@@ -258,7 +258,7 @@ export function RemoteScoredRound({
         <span className="game-level">Level {level}</span>
       </header>
 
-      {finished ? (
+      {finished || lockedPending ? (
         <motion.div
           className="game-result"
           initial={{ opacity: 0, scale: 0.94 }}
@@ -266,24 +266,35 @@ export function RemoteScoredRound({
           role="status"
         >
           <span className="result-icon">
-            {round.correct ? <Check size={41} strokeWidth={3} /> : <X size={36} strokeWidth={3} />}
+            {lockedPending ? (
+              <span className="spinner" aria-label="Scoring" />
+            ) : round?.correct ? (
+              <Check size={41} strokeWidth={3} />
+            ) : (
+              <X size={36} strokeWidth={3} />
+            )}
           </span>
-          <h2>{round.correct ? 'Verified!' : 'Not quite'}</h2>
+          <h2>{lockedPending ? 'Locked in!' : round?.correct ? 'Verified!' : 'Not quite'}</h2>
           <p>
-            {round.score ?? 0} points · {Math.max(0.1, (round.elapsedMs ?? 0) / 1000).toFixed(1)}s
+            {lockedPending
+              ? 'Swipe or jump straight to the next challenge — rewards sync automatically.'
+              : `${round?.score ?? 0} points · ${Math.max(0.1, (round?.elapsedMs ?? 0) / 1000).toFixed(1)}s`}
           </p>
-          {!round.correct && round.correctAnswer !== undefined && round.correctAnswer !== null && (
-            <p className="pill" role="status">
-              {answerGame === 'visual' && Array.isArray(round.correctAnswer)
-                ? `Lit tiles: ${round.correctAnswer.map((idx) => idx + 1).join(', ')}`
-                : answerGame === 'odd' && typeof round.correctAnswer === 'number'
-                  ? `Odd symbol was tile #${round.correctAnswer + 1}`
-                  : answerGame === 'reaction' && typeof round.correctAnswer === 'number'
-                    ? `Target: under ${round.correctAnswer} ms`
-                    : `Correct answer: ${String(round.correctAnswer)}`}
-            </p>
-          )}
-          {round.correct && (
+          {finished &&
+            !round.correct &&
+            round.correctAnswer !== undefined &&
+            round.correctAnswer !== null && (
+              <p className="pill" role="status">
+                {answerGame === 'visual' && Array.isArray(round.correctAnswer)
+                  ? `Lit tiles: ${round.correctAnswer.map((idx) => idx + 1).join(', ')}`
+                  : answerGame === 'odd' && typeof round.correctAnswer === 'number'
+                    ? `Odd symbol was tile #${round.correctAnswer + 1}`
+                    : answerGame === 'reaction' && typeof round.correctAnswer === 'number'
+                      ? `Target: under ${round.correctAnswer} ms`
+                      : `Correct answer: ${String(round.correctAnswer)}`}
+              </p>
+            )}
+          {finished && round.correct && (
             <div className="earnings">
               <span>
                 <Zap size={16} fill="currentColor" /> +{xpAward} XP

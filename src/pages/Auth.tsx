@@ -25,16 +25,33 @@ const googleProfile = {
 
 export function Auth() {
   const navigate = useNavigate();
-  const { select, state, isRemoteMember, isRemotePendingSetup } = useStore();
+  const { select, state, remoteSnapshot, remotePrefsReady, isRemoteMember, isRemotePendingSetup } =
+    useStore();
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
 
-  // If the user returned from Google OAuth with an active session cookie, advance automatically.
+  // If the user returned from Google OAuth with an active session, advance automatically.
+  // Wait for server preferences to hydrate so existing users on a new device skip onboarding.
   useEffect(() => {
-    if (isRemotePendingSetup) navigate('/profile/setup', { replace: true });
-    else if (isRemoteMember)
-      navigate(state.onboarding ? '/home' : '/onboarding', { replace: true });
-  }, [isRemoteMember, isRemotePendingSetup, navigate, state.onboarding]);
+    if (isRemotePendingSetup) {
+      navigate('/profile/setup', { replace: true });
+      return;
+    }
+    if (!isRemoteMember || !remotePrefsReady) return;
+    const isReturningUser =
+      Boolean(state.onboarding) ||
+      (remoteSnapshot?.progress?.xp ?? 0) > 0 ||
+      (remoteSnapshot?.progress?.streak ?? 0) > 0;
+    navigate(isReturningUser ? '/home' : '/onboarding', { replace: true });
+  }, [
+    isRemoteMember,
+    isRemotePendingSetup,
+    navigate,
+    remotePrefsReady,
+    remoteSnapshot?.progress?.streak,
+    remoteSnapshot?.progress?.xp,
+    state.onboarding,
+  ]);
 
   async function signInWithGoogle() {
     setError('');
@@ -258,6 +275,9 @@ export function OnboardingPage() {
         } catch {
           // Local onboarding still completes cleanly even if sync retries later.
         }
+      }
+      if (permission) {
+        void native.configureBlocker(true, choice.apps);
       }
       toast('Your first game feed is ready');
       navigate('/play', { replace: true });
