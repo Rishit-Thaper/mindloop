@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 export class MissingDatabaseConfig extends Error {}
 
@@ -20,6 +20,16 @@ export function publicDatabase() {
 
 export async function database() {
   const { url, key } = config();
+  const reqHeaders = await headers();
+  const authHeader = reqHeaders.get('authorization');
+  // Capacitor native WebViews cannot share cookies with Chrome Custom Tabs,
+  // so accept a Bearer access token from native clients alongside web cookies.
+  if (authHeader?.toLowerCase().startsWith('bearer ')) {
+    return createClient(url, key, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
   const jar = await cookies();
   return createServerClient(url, key, {
     cookieOptions: {

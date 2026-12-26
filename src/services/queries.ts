@@ -5,6 +5,7 @@ import type { CustomBannerConfig } from '../components/ProfileBanner';
 import {
   api,
   ApiError,
+  setNativeAuthToken,
   type ApiCompetition,
   type ApiFeedPost,
   type ApiNotification,
@@ -608,6 +609,7 @@ export function useLogoutMutation() {
   return useMutation({
     mutationFn: () => api.logout(),
     onSettled: () => {
+      setNativeAuthToken(null);
       for (const key of [
         queryKeys.me,
         queryKeys.notifications,

@@ -43,7 +43,17 @@ export function Auth() {
       await api.health();
       // Opens same-origin proxy on web, or system browser (Custom Tabs / SFSafariViewController) on native.
       await native.openAuthUrl(GOOGLE_AUTH_URL);
-    } catch {
+      if (native.isNative) setChecking(false);
+    } catch (err) {
+      if (native.isNative) {
+        setChecking(false);
+        setError(
+          err instanceof Error
+            ? `Could not reach MindLoop servers: ${err.message}`
+            : 'Could not reach MindLoop servers. Check your internet connection.',
+        );
+        return;
+      }
       // Backend API isn't running yet — fall back to local simulation so prototyping still works.
       setChecking(false);
       try {

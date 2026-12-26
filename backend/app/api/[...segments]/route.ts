@@ -1,7 +1,31 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { database, publicDatabase } from '../../../lib/supabase';
 import { failure, handleError, queryResponse, success } from '../../../lib/response';
+
+const NATIVE_ORIGINS = new Set(['https://localhost', 'capacitor://localhost']);
+
+function isAllowedOrigin(origin: string | null, apiOrigin: string) {
+  if (!origin) return false;
+  return origin === apiOrigin || NATIVE_ORIGINS.has(origin);
+}
+
+function withCors(request: NextRequest, response: NextResponse) {
+  const origin = request.headers.get('origin');
+  const apiOrigin = new URL(process.env.MINDLOOP_API_ORIGIN ?? request.nextUrl.origin).origin;
+  if (isAllowedOrigin(origin, apiOrigin) && origin) {
+    response.headers.set('Access-Control-Allow-Origin', origin);
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    response.headers.set('Vary', 'Origin');
+  }
+  return response;
+}
+
+export async function OPTIONS(request: NextRequest) {
+  return withCors(request, new NextResponse(null, { status: 204 }));
+}
 
 type Context = { params: Promise<{ segments: string[] }> };
 const game = z.enum([
@@ -44,7 +68,11 @@ const customBanner = z.object({
 });
 const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-export async function GET(request: NextRequest, { params }: Context) {
+export async function GET(request: NextRequest, context: Context) {
+  return withCors(request, await handleGet(request, context));
+}
+
+async function handleGet(request: NextRequest, { params }: Context) {
   const path = (await params).segments.join('/');
   const query = request.nextUrl.searchParams;
   try {
@@ -160,11 +188,15 @@ export async function GET(request: NextRequest, { params }: Context) {
   }
 }
 
-export async function POST(request: NextRequest, { params }: Context) {
+export async function POST(request: NextRequest, context: Context) {
+  return withCors(request, await handlePost(request, context));
+}
+
+async function handlePost(request: NextRequest, { params }: Context) {
   const path = (await params).segments.join('/');
   const origin = request.headers.get('origin');
   const apiOrigin = new URL(process.env.MINDLOOP_API_ORIGIN ?? request.nextUrl.origin).origin;
-  if (origin && origin !== apiOrigin) {
+  if (origin && !isAllowedOrigin(origin, apiOrigin)) {
     return failure(403, 'Request origin is not allowed.');
   }
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {

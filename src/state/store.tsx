@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { PlayerSnapshot } from '../services/api';
+import { setNativeAuthToken, type PlayerSnapshot } from '../services/api';
 import { native } from '../services/native';
 import { queryClient, queryKeys, useMeQuery } from '../services/queries';
 import { openAccount, repository } from '../services/repository';
@@ -230,7 +230,15 @@ export function StateProvider({ children }: { children: ReactNode }) {
   }, [state.preferences.theme]);
 
   useEffect(() => {
-    return native.onAppUrlOpen(() => {
+    return native.onAppUrlOpen((url) => {
+      try {
+        const hash = url.split('#')[1] ?? '';
+        const params = new URLSearchParams(hash);
+        const token = params.get('access_token');
+        if (token) setNativeAuthToken(token);
+      } catch {
+        /* ignore malformed deep-link fragments */
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
     });
   }, []);

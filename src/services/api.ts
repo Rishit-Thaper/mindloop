@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { GameId } from '../games/catalog';
 import type { Difficulty } from '../games/engine';
 import type { CustomBannerConfig } from '../components/ProfileBanner';
@@ -286,10 +287,34 @@ export class ApiError extends Error {
 
 /**
  * Same-origin on web so the backend URL stays behind the dev/edge proxy.
- * Bundled Capacitor Android/iOS builds set VITE_API_BASE_URL to the deployed HTTPS origin.
+ * Bundled Capacitor Android builds use VITE_API_BASE_URL (defaulting to production backend).
  */
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-export const GOOGLE_AUTH_URL = `${API_BASE}/api/auth/google`;
+const DEFAULT_NATIVE_API = 'https://mindloop-d9fm.vercel.app';
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || (Capacitor.isNativePlatform() ? DEFAULT_NATIVE_API : '')
+).replace(/\/$/, '');
+const TOKEN_KEY = 'mindloop.native_access_token';
+
+export function setNativeAuthToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* optional storage */
+  }
+}
+
+export function getNativeAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const GOOGLE_AUTH_URL = Capacitor.isNativePlatform()
+  ? `${API_BASE}/api/auth/google?platform=native`
+  : `${API_BASE}/api/auth/google`;
 
 type ApiEnvelope<T> = { data: T } | { error: string };
 
@@ -297,6 +322,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  const nativeToken = Capacitor.isNativePlatform() ? getNativeAuthToken() : null;
+  if (nativeToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${nativeToken}`);
   }
 
   const response = await fetch(`${API_BASE}/api${path}`, {
