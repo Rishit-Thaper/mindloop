@@ -33,6 +33,7 @@ const Store = createContext<{
   isRemoteMember: boolean;
   isRemotePendingSetup: boolean;
   syncRemoteSnapshot: (snapshot: PlayerSnapshot) => void;
+  applyOptimisticReward: (xpDelta: number, coinDelta: number) => void;
   update: (fn: (s: State) => State) => State;
   select: (id: string) => void;
   toast: (message: string) => void;
@@ -136,6 +137,33 @@ export function StateProvider({ children }: { children: ReactNode }) {
     setState(next);
     repository.save(next.profile.id, next);
     repository.select(next.profile.id);
+  }, []);
+
+  const applyOptimisticReward = useCallback((xpDelta: number, coinDelta: number) => {
+    const base = current.current;
+    const nextXp = base.xp + xpDelta;
+    const nextCoins = base.coins + coinDelta;
+    if (levelFor(nextXp) > levelFor(base.xp)) {
+      lastRemoteLevel.current = levelFor(nextXp);
+      setLevelUp(levelFor(nextXp));
+    }
+    const next: State = { ...base, xp: nextXp, coins: nextCoins };
+    current.current = next;
+    setState(next);
+    repository.save(next.profile.id, next);
+    setRemoteSnapshot((prev) =>
+      prev?.progress
+        ? {
+            ...prev,
+            progress: {
+              ...prev.progress,
+              xp: nextXp,
+              coins: nextCoins,
+              level: levelFor(nextXp),
+            },
+          }
+        : prev,
+    );
   }, []);
 
   useEffect(() => {
@@ -328,6 +356,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
         isRemoteMember,
         isRemotePendingSetup,
         syncRemoteSnapshot,
+        applyOptimisticReward,
         update,
         select,
         toast,

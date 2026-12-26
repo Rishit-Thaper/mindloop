@@ -86,6 +86,7 @@ export type ApiRound = {
   correct: boolean | null;
   elapsedMs: number | null;
   correctAnswer?: RoundAnswer | null;
+  answerHash?: string | null;
   question: RoundQuestion | null;
 };
 

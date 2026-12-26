@@ -5,6 +5,7 @@ import { gameInfo, type GameId } from '../games/catalog';
 import { difficultyName, questionSizeClass, type Difficulty } from '../games/engine';
 import { ApiError, type ApiRound, type RoundAnswer } from '../services/api';
 import { useStartRoundMutation, useSubmitRoundMutation } from '../services/queries';
+import { enqueueRoundSubmit, verifySoloAnswerHash } from '../services/syncQueue';
 import { native } from '../services/native';
 import { playSound } from '../services/sound';
 import { useStore } from '../state/store';
@@ -28,7 +29,7 @@ export function RemoteScoredRound({
   previous,
   next,
 }: Props) {
-  const { state, remoteSnapshot, toast } = useStore();
+  const { state, remoteSnapshot, applyOptimisticReward, toast } = useStore();
   const info = gameInfo(game);
   const startRound = useStartRoundMutation();
   const submitRound = useSubmitRoundMutation();
@@ -54,6 +55,7 @@ export function RemoteScoredRound({
   const [visualSecondsLeft, setVisualSecondsLeft] = useState(15);
   const [visualTimedOut, setVisualTimedOut] = useState(false);
   const reactedAt = useRef(0);
+  const shownAt = useRef(0);
   const pairTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const level = remoteSnapshot?.progress?.level ?? 1;
@@ -110,6 +112,12 @@ export function RemoteScoredRound({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, preload]);
 
+  // Start timing when the card becomes active with a loaded question.
+  useEffect(() => {
+    if (!active || !q) return;
+    shownAt.current = performance.now();
+  }, [active, q]);
+
   // Memory flash timer only starts once the player actually lands on this card.
   useEffect(() => {
     if (!active || !memory || !q?.revealMs || !reveal) return;
@@ -164,12 +172,39 @@ export function RemoteScoredRound({
 
   function submit(answer: RoundAnswer) {
     if (!round || submittedAnswer !== null || round.correct !== null) return;
-    // Instant local lock-in (0 ms feedback); server verification completes in background.
     setSubmittedAnswer(answer);
     setError('');
     setFeedback('');
-    vibrate(true);
 
+    const durationMs = shownAt.current
+      ? Math.max(100, Math.round(performance.now() - shownAt.current))
+      : 1000;
+
+    // Fast path: 0 ms local check via salted SHA-256 hash + 15s background sync queue!
+    if (round.answerHash && q) {
+      const targetHash = round.answerHash;
+      void (async () => {
+        const isCorrect =
+          q.game === 'reaction' && typeof answer === 'number'
+            ? answer >= 70 && answer <= 450
+            : await verifySoloAnswerHash(round.id, answer, targetHash);
+        const localScore = isCorrect
+          ? Math.max(20, difficulty * 120 - Math.floor(durationMs / 1000) * 2)
+          : 0;
+        setRound({
+          ...round,
+          correct: isCorrect,
+          score: localScore,
+          elapsedMs: durationMs,
+        });
+        vibrate(isCorrect);
+        if (isCorrect) applyOptimisticReward(xpAward, 5);
+        enqueueRoundSubmit(round.id, answer);
+      })();
+      return;
+    }
+
+    // Fallback when answerHash isn't available yet (e.g., before migration 001400 runs).
     submitRound.mutate(
       { roundId: round.id, answer },
       {
@@ -178,7 +213,7 @@ export function RemoteScoredRound({
           if (!activeRef.current && result.correct) {
             toast(`+${xpAward} XP · +5 MindCoins verified`);
           }
-          if (!result.correct) vibrate(false);
+          vibrate(Boolean(result.correct));
         },
         onError: (err) => {
           setSubmittedAnswer(null);
@@ -267,14 +302,14 @@ export function RemoteScoredRound({
         >
           <span className="result-icon">
             {lockedPending ? (
-              <span className="spinner" aria-label="Scoring" />
+              <Zap size={34} fill="currentColor" />
             ) : round?.correct ? (
               <Check size={41} strokeWidth={3} />
             ) : (
               <X size={36} strokeWidth={3} />
             )}
           </span>
-          <h2>{lockedPending ? 'Locked in!' : round?.correct ? 'Verified!' : 'Not quite'}</h2>
+          <h2>{lockedPending ? 'Nice!' : round?.correct ? 'You got it!' : 'Not quite'}</h2>
           <p>
             {lockedPending
               ? 'Swipe or jump straight to the next challenge — rewards sync automatically.'

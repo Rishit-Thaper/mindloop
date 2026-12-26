@@ -487,3 +487,24 @@ test('brain traps UGC bounties and 2-4 player 30-game race rooms work atomically
   assert.equal(finished.status, 'finished');
   assert.equal(finished.winnerId, alice);
 });
+
+test('solo practice returns salted SHA-256 answerHash for instant local check while competitions hide it', async () => {
+  const { createHash } = await import('node:crypto');
+  const solo = await rpc(alice, "public.start_scored_practice('math',1::smallint,$1)", [
+    randomUUID(),
+  ]);
+  assert.match(solo.answerHash, /^[a-f0-9]{64}$/);
+  const expected = await answerFor(solo);
+  const digest = createHash('sha256').update(`${solo.id}:${expected}`, 'utf8').digest('hex');
+  assert.equal(solo.answerHash, digest);
+
+  const duel = await rpc(alice, "public.queue_duel('math',1::smallint,$1)", [randomUUID()]);
+  assert.equal(duel.round, null);
+  const matched = await rpc(bob, "public.queue_duel('math',1::smallint,$1)", [randomUUID()]);
+  await query(
+    "update private.rounds set opens_at = clock_timestamp() - interval '1 second' where competition_id = $1",
+    [matched.id],
+  );
+  const openDuel = await rpc(bob, 'public.competition_detail($1)', [matched.id]);
+  assert.equal(openDuel.round.answerHash, undefined);
+});
