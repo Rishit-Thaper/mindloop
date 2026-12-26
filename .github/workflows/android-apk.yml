@@ -39,7 +39,10 @@ jobs:
             SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37" "platform-tools"
+          "$SDKMANAGER" "platforms;android-37.0" "platform-tools"
+          if [ -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-37.0" ] && [ ! -e "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-37" ]; then
+            ln -s "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-37.0" "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-37"
+          fi
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
