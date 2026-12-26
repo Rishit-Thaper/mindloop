@@ -91,6 +91,7 @@ export function Settings() {
         .savePreferences({
           theme: next.preferences.theme,
           sound: next.preferences.sound,
+          soundVersion: 1,
           haptics: next.preferences.haptics,
           reduced: next.preferences.reduced,
           privateProfile: next.preferences.privateProfile,

@@ -312,7 +312,9 @@ export function StateProvider({ children }: { children: ReactNode }) {
             ...(typeof prefs.theme === 'string'
               ? { theme: prefs.theme as State['preferences']['theme'] }
               : {}),
-            ...(typeof prefs.sound === 'boolean' ? { sound: prefs.sound } : {}),
+            ...(typeof prefs.sound === 'boolean' && prefs.soundVersion === 1
+              ? { sound: prefs.sound, soundVersion: 1 }
+              : { sound: true, soundVersion: 1 }),
             ...(typeof prefs.haptics === 'boolean' ? { haptics: prefs.haptics } : {}),
             ...(typeof prefs.reduced === 'boolean' ? { reduced: prefs.reduced } : {}),
             ...(typeof prefs.privateProfile === 'boolean'

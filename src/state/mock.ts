@@ -390,8 +390,9 @@ export function initialState(profile = demoProfile, demo = true): State {
     onboarding: null,
     preferences: {
       themeVersion: 1,
+      soundVersion: 1,
       theme: 'dark',
-      sound: false,
+      sound: true,
       haptics: true,
       reduced: false,
       privateProfile: false,

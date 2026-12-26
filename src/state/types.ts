@@ -20,6 +20,7 @@ export type Onboarding = {
 };
 export type Preferences = {
   themeVersion?: 1;
+  soundVersion?: 1;
   theme: 'light' | 'dark' | 'system';
   sound: boolean;
   haptics: boolean;

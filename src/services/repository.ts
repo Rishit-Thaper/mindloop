@@ -27,9 +27,16 @@ function write(key: string, value: unknown) {
 export const repository: StateRepository = {
   load: (id) => {
     const state = read<State | null>('state.' + id, null);
-    if (!state || state.preferences.themeVersion) return state;
-    const theme = state.preferences.theme === 'system' ? 'dark' : state.preferences.theme;
-    return { ...state, preferences: { ...state.preferences, theme, themeVersion: 1 } };
+    if (!state) return null;
+    let next = state;
+    if (!next.preferences.themeVersion) {
+      const theme = next.preferences.theme === 'system' ? 'dark' : next.preferences.theme;
+      next = { ...next, preferences: { ...next.preferences, theme, themeVersion: 1 } };
+    }
+    if (!next.preferences.soundVersion) {
+      next = { ...next, preferences: { ...next.preferences, sound: true, soundVersion: 1 } };
+    }
+    return next;
   },
   save: (id, s) => write('state.' + id, s),
   session: () => read('session', SIGNED_OUT_ID),
